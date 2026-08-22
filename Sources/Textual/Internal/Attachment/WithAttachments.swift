@@ -43,7 +43,7 @@ struct WithAttachments<Content: View>: View {
   }
 }
 
-@MainActor @Observable private final class AttachmentResolutionModel {
+@MainActor @Observable final class AttachmentResolutionModel {
   var resolvedAttributedString: AttributedString?
 
   func resolveAttachments(
@@ -52,6 +52,8 @@ struct WithAttachments<Content: View>: View {
     emojiAttachmentLoader: any AttachmentLoader,
     environment: ColorEnvironmentValues
   ) async {
+    resolvedAttributedString = nil
+
     guard attributedString.containsValues(for: [\.imageURL, \.textual.emojiURL]) else {
       return
     }
@@ -91,6 +93,9 @@ struct WithAttachments<Content: View>: View {
         ranges.append(range)
       }
     }
+
+    // A cancelled task can finish after a newer task. Discard its results.
+    guard !Task.isCancelled else { return }
 
     resolveAttachmentsFinished(
       attributedString: attributedString,
