@@ -89,8 +89,16 @@ extension PatternTokenizer.Pattern {
     .init(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock)
   }
 
+  // Follows the Pandoc rule for inline math: the opening `$` must have a non-space character
+  // immediately to its right, the closing `$` must have a non-space character immediately to its
+  // left, and the closing `$` must not be followed by a digit. This keeps prose such as
+  // "$10 to $6" or "$5-$10" from being read as math. Markdown escapes such as `\$` are removed
+  // before this pattern runs, so currency in the source can't be protected by escaping it.
   static var mathInline: Self {
-    .init(regex: /\$(?!\$)((?:\\\$|[^$\n])+)\$/, tokenType: .mathInline)
+    .init(
+      regex: /\$(?!\$)((?:[^\s$\\]|[^\s$](?:\\\$|[^$\n])*[^\s$\\]))\$(?!\d)/,
+      tokenType: .mathInline
+    )
   }
 }
 
