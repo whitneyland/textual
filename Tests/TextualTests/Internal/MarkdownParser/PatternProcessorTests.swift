@@ -37,6 +37,36 @@ extension AttributedStringMarkdownParser {
       #expect(output == expected)
     }
 
+    @Test func ignoresEscapedCurrencyAsMath() throws {
+      // given
+      let processor = PatternProcessor(syntaxExtensions: [.math])
+      let input = try AttributedString(
+        markdown: #"Costs \$10 per million, dropping to \$6 at scale."#
+      )
+
+      // when
+      let output = try processor.expand(input)
+
+      // then
+      #expect(output.attachments().isEmpty)
+      #expect(String(output.characters) == "Costs $10 per million, dropping to $6 at scale.")
+    }
+
+    @Test func expandsMathNextToCurrency() throws {
+      // given
+      let processor = PatternProcessor(syntaxExtensions: [.math])
+      let input = try AttributedString(markdown: "It costs $5 and $x^2$ is math.")
+
+      // when
+      let output = try processor.expand(input)
+
+      // then
+      let attachment = try #require(output.attachments().first?.base as? MathAttachment)
+      #expect(output.attachments().count == 1)
+      #expect(attachment.latex == "x^2")
+      #expect(String(output.characters) == "It costs $5 and \u{FFFC} is math.")
+    }
+
     @Test func ignoresEmojiInInlineCode() throws {
       // given
       let processor = PatternProcessor(syntaxExtensions: [.emoji(Fixtures.emoji)])
