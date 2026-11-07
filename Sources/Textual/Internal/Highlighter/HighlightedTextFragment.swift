@@ -61,7 +61,12 @@ extension HighlightedTextFragment {
       tokens = [CodeToken(content: code, type: .plain)]
 
       if let tokenizer = CodeTokenizer.shared, let languageHint {
-        tokens = await tokenizer.tokenize(code: code, language: languageHint)
+        let layout = content[LargeCodeBlockAttribute.self]
+        let range = layout.map { $0.range.lowerBound..<($0.range.lowerBound + code.utf16.count) }
+        let result = await tokenizer.tokenize(code: layout?.source ?? code, language: languageHint,
+                                             range: range, scope: layout?.scope)
+        guard !Task.isCancelled else { return }
+        tokens = result
       }
     }
 

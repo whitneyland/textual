@@ -41,6 +41,7 @@ public struct Overflow<Content: View>: View {
   @State private var position = ScrollPosition(idType: Never.self)
   @State private var tracking = OverflowScrollTracking()
   @Environment(\.textScrollInteraction) private var scrollInteraction
+  @Environment(\.codeBlockScrollState) private var codeState
   private let scrollState: LargeTableScrollState?
 
   private let content: (OverflowState) -> Content
@@ -65,6 +66,8 @@ public struct Overflow<Content: View>: View {
   }
 
   public var body: some View {
+    let scrollState = self.scrollState ?? codeState
+    let epoch = codeState?.epoch ?? 0
     switch mode {
     case .wrap:
       content(.wrap)
@@ -72,13 +75,16 @@ public struct Overflow<Content: View>: View {
 
     case .scroll:
       ScrollView(.horizontal) {
-        ZStack {
+        ZStack(alignment: .topLeading) {
           // Update the scroll view height when the content height changes
           Color.clear
             .frame(minHeight: contentHeight)
           content(.scroll(containerWidth: containerWidth))
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-              contentHeight = $0
+            .onGeometryChange(for: OverflowContentMeasurement.self, of: {
+              .init(size: $0.size, epoch: epoch)
+            }) { measurement in
+              contentHeight = measurement.size.height
+              codeState?.report([measurement.size.width], outerInsets: 0, epoch: measurement.epoch)
             }
             // Make text selection local in scrollable regions
             .modifier(TextSelectionInteraction())
@@ -86,6 +92,7 @@ public struct Overflow<Content: View>: View {
               value = []
             }
         }
+        .frame(minWidth: codeState?.minimumWidths.first ?? 0, alignment: .leading)
       }
       .scrollPosition($position)
       .onScrollGeometryChange(for: OverflowScrollMetrics.self, of: {
@@ -142,4 +149,9 @@ private struct OverflowScrollMetrics: Equatable {
 private final class OverflowScrollTracking {
   var metrics = OverflowScrollMetrics()
   var requested: CGFloat?
+}
+
+private struct OverflowContentMeasurement: Equatable {
+  var size: CGSize
+  var epoch: Int
 }

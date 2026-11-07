@@ -5,7 +5,7 @@ extension StructuredText {
   ///
   /// Long documents can show each section in its own ``StructuredText`` inside a lazy
   /// container. Create sections with
-  /// ``Foundation/AttributedString/structuredTextSections(targetLength:largeTableRowThreshold:)``.
+  /// ``Foundation/AttributedString/structuredTextSections(targetLength:largeTableRowThreshold:largeCodeBlockLineThreshold:)``.
   /// A section contains complete top-level blocks, so lists and quotes are not divided. A large
   /// table can be divided between rows, when you request it.
   public struct Section: Identifiable, Hashable, Sendable {
@@ -24,16 +24,21 @@ extension StructuredText {
     /// table rows look continuous.
     public let continuesTable: Bool
 
+    /// `true` when this section continues the same code block. Show it without a gap.
+    public let continuesCode: Bool
+
     public init(
       id: Int,
       content: AttributedString,
       sourceRange: Range<Int>,
-      continuesTable: Bool = false
+      continuesTable: Bool = false,
+      continuesCode: Bool = false
     ) {
       self.id = id
       self.content = content
       self.sourceRange = sourceRange
       self.continuesTable = continuesTable
+      self.continuesCode = continuesCode
     }
   }
 }
@@ -57,13 +62,19 @@ extension AttributedString {
   /// The division does not change the characters. Source ranges of all sections are contiguous
   /// and cover the full content.
   ///
+  /// Large code blocks can also divide between complete lines. Tokenization keeps the full
+  /// block as its context. Apply `.textual.sharedCodeBlockScrolling()` to the lazy container.
+  ///
   /// - Parameters:
   ///   - targetLength: The minimum UTF-16 length of a section before a new one starts.
   ///   - largeTableRowThreshold: The row count, including the header row, above which a table
   ///     is divided between rows. When `nil`, tables are not divided.
+  ///   - largeCodeBlockLineThreshold: Divide code blocks above this line count. When `nil`,
+  ///     code blocks stay whole. Math code blocks always stay whole.
   public func structuredTextSections(
     targetLength: Int,
-    largeTableRowThreshold: Int? = nil
+    largeTableRowThreshold: Int? = nil,
+    largeCodeBlockLineThreshold: Int? = nil
   ) -> [StructuredText.Section] {
     let blocks = blockRuns()
 
@@ -79,7 +90,8 @@ extension AttributedString {
     func appendSection(
       _ range: Range<AttributedString.Index>,
       largeTable: LargeTableLayout? = nil,
-      continuesTable: Bool = false
+      continuesTable: Bool = false,
+      code: LargeCodeBlockLayout? = nil
     ) {
       let utf16Range = NSRange(range, in: self)
       var content = AttributedString(self[range])
@@ -90,12 +102,16 @@ extension AttributedString {
         content.mergeAttributes(attributes)
       }
 
+      if let code {
+        content[LargeCodeBlockAttribute.self] = code
+      }
       sections.append(
         .init(
           id: sections.count,
           content: content,
           sourceRange: utf16Range.location..<(utf16Range.location + utf16Range.length),
-          continuesTable: continuesTable
+          continuesTable: continuesTable,
+          continuesCode: code.map { !$0.isFirst } ?? false
         )
       )
     }
@@ -156,6 +172,45 @@ extension AttributedString {
         sectionStart = block.range.upperBound
         sectionEnd = sectionStart
         continue
+      }
+
+      if let threshold = largeCodeBlockLineThreshold,
+         case .codeBlock(let language) = block.intent?.kind,
+         language?.lowercased() != "math" {
+        let blockContent = self[block.range]
+        var lines: [Range<AttributedString.Index>] = []
+        var lineStart = block.range.lowerBound
+        for index in blockContent.characters.indices where blockContent.characters[index].isNewline {
+          let end = blockContent.characters.index(after: index)
+          lines.append(lineStart..<end)
+          lineStart = end
+        }
+        if lineStart < block.range.upperBound { lines.append(lineStart..<block.range.upperBound) }
+        if lines.count > threshold {
+          appendPendingSection()
+          let source = String(blockContent.characters)
+          let blockOffset = NSRange(block.range, in: self).location
+          let scope = UUID()
+          var start = block.range.lowerBound
+          var length = 0
+          func appendCode(_ range: Range<AttributedString.Index>) {
+            let ns = NSRange(range, in: self)
+            appendSection(range, code: .init(source: source, identity: block.intent?.identity ?? 0,
+              scope: scope, range: (ns.location - blockOffset)..<(ns.upperBound - blockOffset)))
+          }
+          for line in lines {
+            if length >= targetLength {
+              appendCode(start..<line.lowerBound)
+              start = line.lowerBound
+              length = 0
+            }
+            length += NSRange(line, in: self).length
+          }
+          appendCode(start..<block.range.upperBound)
+          sectionStart = block.range.upperBound
+          sectionEnd = sectionStart
+          continue
+        }
       }
 
       // A full section ends here. A block that is longer than the target starts its own section.

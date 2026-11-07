@@ -24,49 +24,37 @@ struct PatternTokenizer {
       return [.init(type: .text, content: input)]
     }
 
+    guard !input.isEmpty else { return [] }
+    let prefixes = Set(patterns.compactMap(\.firstCharacter))
+    if prefixes.count > 0, patterns.allSatisfy({ $0.firstCharacter != nil }),
+       !input.contains(where: { prefixes.contains($0) }) {
+      return [.init(type: .text, content: input)]
+    }
+
     var tokens: [Token] = []
     var currentIndex = input.startIndex
+    var textStart = currentIndex
 
     while currentIndex < input.endIndex {
       var matchFound = false
-
-      // Try each pattern at the current position
+      let character = input[currentIndex]
       for pattern in patterns {
-        guard let match = try pattern.regex.prefixMatch(in: input[currentIndex...]) else {
-          continue
+        if let prefix = pattern.firstCharacter, prefix != character { continue }
+        guard let match = try pattern.regex.prefixMatch(in: input[currentIndex...]) else { continue }
+        if textStart < currentIndex {
+          tokens.append(.init(type: .text, content: String(input[textStart..<currentIndex])))
         }
-
-        // Add any text before the match
-        if currentIndex < match.range.lowerBound {
-          let markup = String(input[currentIndex..<match.range.lowerBound])
-          tokens.append(.init(type: .text, content: markup))
-        }
-
-        tokens.append(
-          .init(
-            type: pattern.tokenType,
-            content: String(match.0),
-            capturedContent: String(match.1)
-          )
-        )
-
+        tokens.append(.init(type: pattern.tokenType, content: String(match.0),
+                            capturedContent: String(match.1)))
         currentIndex = match.range.upperBound
+        textStart = currentIndex
         matchFound = true
         break
       }
-
-      if !matchFound {
-        // Append or create text
-        let nextIndex = input.index(after: currentIndex)
-        let content = String(input[currentIndex])
-
-        if let last = tokens.indices.last, tokens[last].type == .text {
-          tokens[last].content += content
-        } else {
-          tokens.append(.init(type: .text, content: content))
-        }
-        currentIndex = nextIndex
-      }
+      if !matchFound { currentIndex = input.index(after: currentIndex) }
+    }
+    if textStart < input.endIndex {
+      tokens.append(.init(type: .text, content: String(input[textStart...])))
     }
 
     return tokens
@@ -77,16 +65,24 @@ extension PatternTokenizer {
   struct Pattern {
     let regex: Regex<(Substring, Substring)>
     let tokenType: TokenType
+    let firstCharacter: Character?
+
+    init(regex: Regex<(Substring, Substring)>, tokenType: TokenType,
+         firstCharacter: Character? = nil) {
+      self.regex = regex
+      self.tokenType = tokenType
+      self.firstCharacter = firstCharacter
+    }
   }
 }
 
 extension PatternTokenizer.Pattern {
   static var emoji: Self {
-    .init(regex: /:([a-zA-Z0-9_+-]+):/, tokenType: .emoji)
+    .init(regex: /:([a-zA-Z0-9_+-]+):/, tokenType: .emoji, firstCharacter: ":")
   }
 
   static var mathBlock: Self {
-    .init(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock)
+    .init(regex: /(?s)\$\$(.+?)\$\$/, tokenType: .mathBlock, firstCharacter: "$")
   }
 
   // Follows the Pandoc rule for inline math: the opening `$` must have a non-space character
@@ -97,7 +93,7 @@ extension PatternTokenizer.Pattern {
   static var mathInline: Self {
     .init(
       regex: /\$(?!\$)((?:[^\s$\\]|[^\s$](?:\\\$|[^$\n])*[^\s$\\]))\$(?!\d)/,
-      tokenType: .mathInline
+      tokenType: .mathInline, firstCharacter: "$"
     )
   }
 }

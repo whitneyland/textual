@@ -21,6 +21,10 @@ extension StructuredText {
     public let codeBlock: CodeBlockProxy
     /// The syntax-highlighting theme used for this code block.
     public let highlighterTheme: HighlighterTheme
+    /// Whether this display section contains the start of the code block.
+    public let isFirstSection: Bool
+    /// Whether this display section contains the end of the code block.
+    public let isLastSection: Bool
   }
 
   /// A style that controls how `StructuredText` renders code blocks.
