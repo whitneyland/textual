@@ -5,7 +5,7 @@ extension StructuredText {
   ///
   /// Long documents can show each section in its own ``StructuredText`` inside a lazy
   /// container. Create sections with
-  /// ``Foundation/AttributedString/structuredTextSections(targetLength:largeTableRowThreshold:largeCodeBlockLineThreshold:)``.
+  /// ``Foundation/AttributedString/structuredTextSections(targetLength:largeTableRowThreshold:largeCodeBlockLineThreshold:tableSectionCellLimit:)``.
   /// A section contains complete top-level blocks, so lists and quotes are not divided. A large
   /// table can be divided between rows, when you request it.
   public struct Section: Identifiable, Hashable, Sendable {
@@ -59,6 +59,9 @@ extension AttributedString {
   /// ``TextualNamespace/sharedTableScrolling()`` to the section container to share measured
   /// column minimums and horizontal scrolling.
   ///
+  /// `tableSectionCellLimit` also bounds the cells in each large-table section. A complete
+  /// pair of rows is the minimum unit, so a pair wider than the limit stays together.
+  ///
   /// The division does not change the characters. Source ranges of all sections are contiguous
   /// and cover the full content.
   ///
@@ -71,10 +74,13 @@ extension AttributedString {
   ///     is divided between rows. When `nil`, tables are not divided.
   ///   - largeCodeBlockLineThreshold: Divide code blocks above this line count. When `nil`,
   ///     code blocks stay whole. Math code blocks always stay whole.
+  ///   - tableSectionCellLimit: The cell limit for a large-table section, rounded down to
+  ///     complete pairs of rows. At least one pair is kept in each section.
   public func structuredTextSections(
     targetLength: Int,
     largeTableRowThreshold: Int? = nil,
-    largeCodeBlockLineThreshold: Int? = nil
+    largeCodeBlockLineThreshold: Int? = nil,
+    tableSectionCellLimit: Int = 64
   ) -> [StructuredText.Section] {
     let blocks = blockRuns()
 
@@ -139,6 +145,7 @@ extension AttributedString {
           columnCount: columns.count,
           tableID: block.intent?.identity ?? 0
         )
+        let rowLimit = max(2, (tableSectionCellLimit / max(1, columns.count) / 2) * 2)
         var chunkStart = rows[0].range.lowerBound
         var chunkLength = 0
         var chunkRows = 0
@@ -147,7 +154,8 @@ extension AttributedString {
         for row in rows {
           // Divide only after an even number of rows, so that row striping stays the same
           // across sections.
-          if chunkLength >= targetLength, chunkRows.isMultiple(of: 2) {
+          if (chunkLength >= targetLength || chunkRows >= rowLimit),
+            chunkRows.isMultiple(of: 2) {
             appendSection(
               chunkStart..<row.range.lowerBound,
               largeTable: layout,

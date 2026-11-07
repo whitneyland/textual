@@ -91,11 +91,13 @@ struct TextDecorationBackground: ViewModifier {
     let frameOrigin: CGPoint
 
     @State private var geometryCache = TextDecorationGeometryCache()
+    @Environment(\.textOverflowScrollState) private var scrollState
 
     var body: some View {
       #if canImport(UIKit)
         NativeTextDecorationLayer(bucket: bucket, model: model, sourceMap: sourceMap,
-                                  layout: layout, origin: origin, frameOrigin: frameOrigin)
+                                  layout: layout, origin: origin, frameOrigin: frameOrigin,
+                                  scrollState: scrollState)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
       #else
@@ -156,12 +158,13 @@ struct TextDecorationBackground: ViewModifier {
       let layout: Text.Layout
       let origin: CGPoint
       let frameOrigin: CGPoint
+      let scrollState: LargeTableScrollState?
 
       func makeUIView(context: Context) -> DecorationView { DecorationView() }
 
       func updateUIView(_ view: DecorationView, context: Context) {
         view.configure(bucket: bucket, model: model, sourceMap: sourceMap, layout: layout,
-                       origin: origin, frameOrigin: frameOrigin)
+                       origin: origin, frameOrigin: frameOrigin, scrollState: scrollState)
       }
 
       static func dismantleUIView(_ view: DecorationView, coordinator: ()) { view.stop() }
@@ -170,6 +173,7 @@ struct TextDecorationBackground: ViewModifier {
     private final class DecorationView: UIView {
       private var bucket: TextDecorationBucket?
       private weak var model: TextDecorationModel?
+      private weak var scrollState: LargeTableScrollState?
       private var sourceMap: TextSourceMap?
       private var textLayout: Text.Layout?
       private var origin = CGPoint.zero
@@ -193,9 +197,10 @@ struct TextDecorationBackground: ViewModifier {
 
       func configure(bucket: TextDecorationBucket, model: TextDecorationModel,
                      sourceMap: TextSourceMap, layout: Text.Layout, origin: CGPoint,
-                     frameOrigin: CGPoint) {
+                     frameOrigin: CGPoint, scrollState: LargeTableScrollState?) {
         guard self.bucket !== bucket || self.model !== model || self.sourceMap != sourceMap
-          || textLayout != layout || self.origin != origin || self.frameOrigin != frameOrigin else { return }
+          || self.scrollState !== scrollState || textLayout != layout
+          || self.origin != origin || self.frameOrigin != frameOrigin else { return }
         if let previous = self.bucket, previous !== bucket,
            previous.revealOwner == ObjectIdentifier(self) {
           previous.revealHorizontally = nil
@@ -205,6 +210,7 @@ struct TextDecorationBackground: ViewModifier {
         bucket.revealOwner = ObjectIdentifier(self)
         bucket.revealHorizontally = { [weak self] id in self?.revealHorizontally(id) ?? false }
         self.model = model
+        self.scrollState = scrollState
         self.sourceMap = sourceMap
         textLayout = layout
         self.origin = origin
@@ -228,6 +234,7 @@ struct TextDecorationBackground: ViewModifier {
         }
         bucket = nil
         model = nil
+        scrollState = nil
         decorationRects = [:]
         textLayout = nil
         geometryCache.clear()
@@ -254,6 +261,9 @@ struct TextDecorationBackground: ViewModifier {
             let x = min(maximum, max(minimum, scroll.contentOffset.x + delta))
             guard abs(x - scroll.contentOffset.x) > 0.5 else { return false }
             scroll.setContentOffset(CGPoint(x: x, y: scroll.contentOffset.y), animated: false)
+            // A native reveal is an explicit command, even when this section previously
+            // followed a different section's horizontal position.
+            scrollState?.offset = x
             return true
           }
           ancestor = view.superview
