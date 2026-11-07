@@ -183,7 +183,8 @@
           title: action.title,
           image: action.systemImage.flatMap { UIImage(systemName: $0) },
           identifier: UIAction.Identifier("Textual.\(action.id)")
-        ) { _ in
+        ) { [weak self] _ in
+          if action.clearsSelection { _ = self?.model.clearSelectionInGroup() }
           action.handler(sourceRange)
         }
       }

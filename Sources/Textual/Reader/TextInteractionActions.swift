@@ -37,6 +37,7 @@ public struct TextSelectionAction: Identifiable, Sendable {
   public let id: String
   public let title: String
   public let systemImage: String?
+  public let clearsSelection: Bool
   let handler: @MainActor @Sendable (Range<Int>) -> Void
 
   /// Creates a selection action.
@@ -45,17 +46,20 @@ public struct TextSelectionAction: Identifiable, Sendable {
   ///   - id: A stable identifier.
   ///   - title: The menu title.
   ///   - systemImage: An optional SF Symbol name.
+  ///   - clearsSelection: Clears the current text selection before the action runs.
   ///   - handler: Receives the UTF-16 range of the selection, or the focused text fragment
   ///     when invoked as an accessibility action.
   public init(
     id: String,
     title: String,
     systemImage: String? = nil,
+    clearsSelection: Bool = false,
     handler: @escaping @MainActor @Sendable (Range<Int>) -> Void
   ) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
+    self.clearsSelection = clearsSelection
     self.handler = handler
   }
 }
