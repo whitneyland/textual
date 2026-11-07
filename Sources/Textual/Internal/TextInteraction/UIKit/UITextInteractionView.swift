@@ -125,7 +125,7 @@
 
       guard
         let textTapAction,
-        let sourceRange = model.sourceRange(at: location)
+        let sourceRange = model.textTapSourceRange(at: location)
       else {
         return
       }

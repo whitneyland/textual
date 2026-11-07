@@ -8,6 +8,29 @@
   struct ReaderGeometryTests {
     static let longWord = "pneumonoultramicroscopicsilicovolcanoconiosis"
 
+    @Test func imageObjectsKeepSourceMappingWithoutOrdinaryTextTaps() async throws {
+      let data = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
+      let decoded = Textual.Image(data: data)
+      let image = try #require(decoded)
+      let attachments: [(AnyAttachment, Bool)] = [
+        (AnyAttachment(erasing: ImageAttachment(image: image, text: "Mapped")), true),
+        (AnyAttachment(erasing: MathAttachment(latex: "x", style: .inline)), false)
+      ]
+      for (attachment, object) in attachments {
+        var content = AttributedString("Mapped")
+        content.textual.attachment = attachment
+        let collection = try await RenderedLayouts.captureCollection(
+          StructuredText(parsed: content).textual.textSelection(.enabled).font(.body).frame(width: 300)
+        )
+        let layout = try #require(collection.layouts.first)
+        let mapped = try #require(layout.sourceMap?.layoutRange(forSourceRange: 0..<6))
+        let rect = try #require(layout.decorationRects(for: mapped).first)
+        let point = CGPoint(x: rect.midX+layout.origin.x, y: rect.midY+layout.origin.y)
+        #expect(collection.sourceRange(at: point) == 0..<6)
+        #expect((collection.sourceRange(at: point, excludingObjects: true) == nil) == object)
+      }
+    }
+
     @Test(arguments: [DynamicTypeSize.large, .accessibility3])
     func everyWrappedFragmentHitsInsideTheSameWord(size: DynamicTypeSize) async throws {
       let document = try AttributedStringMarkdownParser.markdown().attributedString(

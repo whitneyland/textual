@@ -102,6 +102,10 @@
       layoutCollection.sourceRange(at: point)
     }
 
+    func textTapSourceRange(at point: CGPoint) -> Range<Int>? {
+      layoutCollection.sourceRange(at: point, excludingObjects: true)
+    }
+
     /// The source range of a selection range.
     func sourceRange(for range: TextRange) -> Range<Int>? {
       layoutCollection.sourceRange(for: range)

@@ -72,7 +72,7 @@ struct WithAttachments<Content: View>: View {
               text: String(attributedString[run.range].characters[...]),
               environment: environment
             )
-            return (attachment.map(AnyAttachment.init), run.range)
+            return (attachment.map { AnyAttachment(erasing: $0) }, run.range)
           }
         } else if let emojiURL = run.textual.emojiURL {
           group.addTask {
@@ -81,7 +81,7 @@ struct WithAttachments<Content: View>: View {
               text: String(attributedString[run.range].characters[...]),
               environment: environment
             )
-            return (attachment.map(AnyAttachment.init), run.range)
+            return (attachment.map { AnyAttachment(erasing: $0) }, run.range)
           }
         }
       }

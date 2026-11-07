@@ -79,6 +79,12 @@ public struct AnyAttachment: Attachment {
     self.base = base
   }
 
+  /// Erases an attachment with an explicit initializer label.
+  public init(erasing base: any Attachment) {
+    if let erased = base as? AnyAttachment { self = erased }
+    else { self.base = base }
+  }
+
   public var description: String {
     base.description
   }

@@ -15,6 +15,16 @@ struct WithAttachmentsTests {
     ImageAttachment(image: attachmentImage, text: text)
   }
 
+  @Test func labeledErasureKeepsIdentityAndSuppliedText() {
+    let image = Self.makeAttachment(text: "Supplied alternative")
+    let once = AnyAttachment(erasing: image)
+    let twice = AnyAttachment(erasing: once)
+    #expect(once == twice)
+    #expect(Set([once, twice]).count == 1)
+    #expect(twice.description == "Supplied alternative")
+    #expect(twice.pngData() != nil)
+  }
+
   /// Suspends `attachment(for:...)` until `open()` is called, ignoring cancellation like a
   /// network request that is already in flight.
   private struct GatedLoader: AttachmentLoader {

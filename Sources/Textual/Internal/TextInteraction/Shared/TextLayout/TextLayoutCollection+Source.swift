@@ -11,7 +11,7 @@
 
   extension TextLayoutCollection {
     /// The source range of the character at a point, or `nil` when the point is not on text.
-    func sourceRange(at point: CGPoint) -> Range<Int>? {
+    func sourceRange(at point: CGPoint, excludingObjects: Bool = false) -> Range<Int>? {
       guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
         return nil
       }
@@ -21,7 +21,7 @@
         y: point.y - layout.origin.y
       )
 
-      return layout.sourceRange(at: localPoint)
+      return layout.sourceRange(at: localPoint, excludingObjects: excludingObjects)
     }
 
     /// The source range of a selection range.
@@ -48,7 +48,7 @@
 
   extension TextLayout {
     /// The source range of the character at a layout-local point.
-    func sourceRange(at localPoint: CGPoint) -> Range<Int>? {
+    func sourceRange(at localPoint: CGPoint, excludingObjects: Bool = false) -> Range<Int>? {
       guard let sourceMap else {
         return nil
       }
@@ -56,6 +56,9 @@
       for line in lines where line.typographicBounds.contains(localPoint) {
         for run in line.runs {
           for slice in run.slices where slice.typographicBounds.contains(localPoint) {
+            if excludingObjects, slice.characterRange.lowerBound < attributedString.length,
+               let attachment = attributedString.attribute(.textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment,
+               case .object = attachment.selectionStyle { return nil }
             let sourceRange = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
             return sourceRange.isEmpty ? nil : sourceRange
           }
