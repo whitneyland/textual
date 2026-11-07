@@ -57,5 +57,37 @@
         #expect(tapped.lowerBound >= expected.lowerBound && tapped.upperBound <= expected.upperBound)
       }
     }
+
+    @Test(arguments: [0.2, 0.5, 0.8])
+    func emojiWordSelectionKeepsTheTouchedCluster(fraction: Double) async throws {
+      let document = AttributedString("Before 🧑🏽‍🚀, after.")
+      let expected = 7..<14
+      let collection = try await RenderedLayouts.captureCollection(
+        StructuredText(parsed: document).textual.textSelection(.enabled)
+          .font(.body).frame(width: 300, alignment: .leading)
+      )
+      let layout = try #require(collection.layouts.first { $0.sourceMap?.layoutRange(forSourceRange: expected) != nil })
+      let range = try #require(layout.sourceMap?.layoutRange(forSourceRange: expected))
+      let rect = try #require(layout.decorationRects(for: range).first)
+      let point = CGPoint(x: rect.minX + rect.width * fraction + layout.origin.x, y: rect.midY + layout.origin.y)
+      let model = TextSelectionModel(layoutCollection: collection)
+      let view = UITextInteractionView(model: model, exclusionRects: [], openURL: OpenURLAction { _ in .handled })
+      let interaction = UITextInteraction(for: .nonEditable)
+      #expect(view.interactionShouldBegin(interaction, at: point))
+      let position = try #require(view.closestPosition(to: point))
+      let selected = try #require(view.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.forward)) as? TextRangeBox)
+      #expect(model.sourceRange(for: selected.wrappedValue) == expected)
+      view.interactionDidEnd(interaction)
+      let commaRange = try #require(layout.sourceMap?.layoutRange(forSourceRange: 14..<15))
+      let comma = try #require(layout.decorationRects(for: commaRange).first)
+      let commaPoint = CGPoint(x: comma.midX + layout.origin.x, y: comma.midY + layout.origin.y)
+      #expect(view.interactionShouldBegin(interaction, at: commaPoint))
+      let commaPosition = try #require(view.closestPosition(to: commaPoint))
+      if let selected = view.rangeEnclosingPosition(commaPosition, with: .word, inDirection: .storage(.forward)) as? TextRangeBox {
+        let source = try #require(model.sourceRange(for: selected.wrappedValue))
+        #expect(source.lowerBound >= 14)
+      }
+      view.interactionDidEnd(interaction)
+    }
   }
 #endif

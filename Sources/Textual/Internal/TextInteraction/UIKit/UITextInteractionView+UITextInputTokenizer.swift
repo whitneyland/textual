@@ -19,6 +19,17 @@
       with granularity: UITextGranularity,
       inDirection direction: UITextDirection
     ) -> UITextRange? {
+      // A nearest caret can be at the trailing edge of the touched emoji.
+      // Keep word selection on that cluster during this interaction.
+      if granularity == .word, let anchor = selectionAnchorEmoji,
+        let positionBox = position as? TextPositionBox,
+        model.sourceRange(for: anchor.range) == anchor.source,
+        model.text(in: anchor.range) == anchor.text
+      {
+        let offset = model.offset(from: anchor.range.start, to: positionBox.wrappedValue)
+        let length = model.offset(from: anchor.range.start, to: anchor.range.end)
+        if (0...length).contains(offset) { return TextRangeBox(anchor.range) }
+      }
       guard granularity == .word || granularity == .sentence else {
         return _tokenizer.rangeEnclosingPosition(
           position,

@@ -22,6 +22,7 @@
     var openURL: OpenURLAction
     var textTapAction: TextTapAction?
     var selectionActions: [TextSelectionAction] = []
+    private(set) var selectionAnchorEmoji: (range: TextRange, source: Range<Int>, text: String)?
 
     weak var inputDelegate: (any UITextInputDelegate)?
 
@@ -177,6 +178,15 @@
   extension UITextInteractionView: UITextInteractionDelegate {
     func interactionShouldBegin(_ interaction: UITextInteraction, at point: CGPoint) -> Bool {
       logger.debug("interactionShouldBegin(at: \(point.logDescription)) -> true")
+      selectionAnchorEmoji = nil
+      if model.sourceRange(at: point) != nil, let range = model.characterRange(at: point) {
+        let text = model.text(in: range)
+        if text.count == 1, text.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }),
+          let source = model.sourceRange(for: range)
+        {
+          selectionAnchorEmoji = (range, source, text)
+        }
+      }
       return true
     }
 
@@ -187,6 +197,7 @@
 
     func interactionDidEnd(_ interaction: UITextInteraction) {
       logger.debug("interactionDidEnd")
+      selectionAnchorEmoji = nil
     }
   }
 
