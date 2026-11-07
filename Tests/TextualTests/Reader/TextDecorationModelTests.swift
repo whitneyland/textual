@@ -5,6 +5,23 @@ import Testing
 
 @MainActor
 struct TextDecorationModelTests {
+  @Test func staleGeometryControlRetainsFramesUntilItIsDisabled() {
+    let model = TextDecorationModel()
+    let bucket = TextDecorationBucket()
+    model.register(bucket, sourceRange: 0..<20)
+    model.decorations = [.init(id: "word", range: 1..<2, style: .fill(.yellow), reportsFrames: true)]
+    let first = CGRect(x: 10, y: 100, width: 20, height: 20)
+    let next = CGRect(x: 30, y: 40, width: 40, height: 40)
+    model.setFrames(["word": [first]], for: bucket)
+    model.debugFreezeReportedFrames = true
+    model.setFrames(["word": [next]], for: bucket)
+    #expect(model.frames["word"] == [first])
+    model.debugFreezeReportedFrames = false
+    #expect(model.frames["word"] == [next])
+    model.unregister(bucket)
+    #expect(model.frames.isEmpty)
+  }
+
   @Test func aLoadedFragmentCanWaitForNewGeometryWithoutAnotherLoadRequest() {
     let model = TextDecorationModel()
     let bucket = TextDecorationBucket()

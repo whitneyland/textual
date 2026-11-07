@@ -89,6 +89,18 @@ public final class TextDecorationModel {
   #if DEBUG || READER_SPIKE
   /// Validation control: keep visible layers while reported decoration state advances.
   @ObservationIgnored public var debugFreezeLayers = false
+  /// Validation control: retain old reported geometry while native layout changes.
+  @ObservationIgnored public var debugFreezeReportedFrames = false {
+    didSet {
+      if debugFreezeReportedFrames {
+        frozenReportedFrames = frames.isEmpty ? nil : frames
+      } else {
+        frozenReportedFrames = nil
+        recomputeFrames()
+      }
+    }
+  }
+  @ObservationIgnored private var frozenReportedFrames: [TextDecoration.ID: [CGRect]]?
   #endif
 
   @ObservationIgnored let coordinateSpace: NamedCoordinateSpace?
@@ -207,11 +219,20 @@ public final class TextDecorationModel {
   }
 
   private func recomputeFrames() {
+    #if DEBUG || READER_SPIKE
+    if debugFreezeReportedFrames, let frozenReportedFrames {
+      if frames != frozenReportedFrames { frames = frozenReportedFrames }
+      return
+    }
+    #endif
     var frames: [TextDecoration.ID: [CGRect]] = [:]
     for bucketFrames in bucketFrames.values {
       frames.merge(bucketFrames) { $0 + $1 }
     }
 
+    #if DEBUG || READER_SPIKE
+    if debugFreezeReportedFrames, !frames.isEmpty { frozenReportedFrames = frames }
+    #endif
     if frames != self.frames {
       self.frames = frames
     }
