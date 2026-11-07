@@ -44,6 +44,7 @@ struct LargeTableFixTests {
 #if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
 import UIKit
 
+@Suite(.closesRenderedWindows)
 @MainActor
 struct RenderedLargeTableFixTests {
   final class Rows { var values = Set<Int>() }

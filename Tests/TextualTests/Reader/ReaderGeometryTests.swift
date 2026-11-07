@@ -4,6 +4,7 @@
   import UIKit
   @testable import Textual
 
+  @Suite(.closesRenderedWindows)
   @MainActor
   struct ReaderGeometryTests {
     static let longWord = "pneumonoultramicroscopicsilicovolcanoconiosis"
