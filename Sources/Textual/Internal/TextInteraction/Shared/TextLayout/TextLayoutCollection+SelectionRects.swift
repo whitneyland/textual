@@ -51,8 +51,10 @@
           flushRects()
           currentLayout = indexPath.layout
           builder = .init(
-            start: indexPath.layout == start.layout ? start : nil,
-            end: indexPath.layout == end.layout ? end : nil,
+            // An excluded boundary slice can have a different writing direction.
+            // Its caret must not trim the first or last selected span.
+            start: indexPath.layout == start.layout && range.start.affinity == .downstream ? start : nil,
+            end: indexPath.layout == end.layout && range.end.affinity == .upstream ? end : nil,
             startX: startX,
             endX: endX
           )

@@ -89,5 +89,35 @@
       }
       view.interactionDidEnd(interaction)
     }
+
+    @Test(arguments: [0.2, 0.5, 0.8], [false, true])
+    func arabicWordSelectionKeepsItsLogicalRange(fraction: Double, styled: Bool) async throws {
+      let document = try AttributedStringMarkdownParser.markdown().attributedString(
+        for: styled ? "Before مر**حب**ا after." : "Before مرحبا after."
+      )
+      let expected = 7..<12
+      let collection = try await RenderedLayouts.captureCollection(
+        StructuredText(parsed: document).textual.textSelection(.enabled)
+          .font(.body).frame(width: 300, alignment: .leading)
+      )
+      let layout = try #require(collection.layouts.first { $0.sourceMap?.layoutRange(forSourceRange: expected) != nil })
+      let range = try #require(layout.sourceMap?.layoutRange(forSourceRange: expected))
+      let rect = layout.decorationRects(for: range).reduce(CGRect.null, CGRectUnion)
+      let point = CGPoint(x: rect.minX + rect.width * fraction + layout.origin.x, y: rect.midY + layout.origin.y)
+      let model = TextSelectionModel(layoutCollection: collection)
+      let view = UITextInteractionView(model: model, exclusionRects: [], openURL: OpenURLAction { _ in .handled })
+      let interaction = UITextInteraction(for: .nonEditable)
+      #expect(view.interactionShouldBegin(interaction, at: point))
+      let position = try #require(view.closestPosition(to: point))
+      let selected = try #require(view.rangeEnclosingPosition(position, with: .word, inDirection: .storage(.forward)) as? TextRangeBox)
+      #expect(model.sourceRange(for: selected.wrappedValue) == expected)
+      #expect(model.text(in: selected.wrappedValue) == "مرحبا")
+      let selection = model.selectionRects(for: selected.wrappedValue)
+      #expect(selection.contains { $0.rect.width > 1 })
+      let selectedBounds = selection.map(\.rect).reduce(CGRect.null, CGRectUnion)
+      #expect(abs(selectedBounds.minX - rect.minX - layout.origin.x) < 1)
+      #expect(abs(selectedBounds.width - rect.width) < 1)
+      view.interactionDidEnd(interaction)
+    }
   }
 #endif
