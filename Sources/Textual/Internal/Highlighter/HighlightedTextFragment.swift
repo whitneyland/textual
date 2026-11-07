@@ -29,7 +29,10 @@ struct HighlightedTextFragment: View {
   }
 
   var body: some View {
-    TextFragment(model.highlightedCode ?? AttributedString(content))
+    TextFragment(
+      model.highlightedCode ?? AttributedString(content),
+      source: .init(content)
+    )
       .foregroundStyle(theme.foregroundColor)
       .task(id: content) {
         await model.tokenize(

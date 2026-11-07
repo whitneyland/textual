@@ -47,6 +47,10 @@
 
     let origin: CGPoint
 
+    var sourceMap: TextSourceMap? {
+      base.sourceMap
+    }
+
     private(set) lazy var bounds: CGRect = makeBounds()
     private(set) lazy var lines: [any TextLine] = makeLines()
 

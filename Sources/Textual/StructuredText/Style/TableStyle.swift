@@ -16,6 +16,20 @@ extension StructuredText {
 
     /// The indentation level of the table within the document structure.
     public let indentationLevel: Int
+
+    /// `true` when the table uses large-table mode.
+    ///
+    /// A large table wraps cell text and keeps measured minimum column widths. Textual sets the overflow
+    /// mode to ``OverflowMode/wrap`` for the style body, so an ``Overflow`` container in the
+    /// style does not add a second horizontal scroller. Textual supplies overflow around a
+    /// bounded section when its columns cannot fit.
+    public let isLargeTable: Bool
+
+    init(label: Label, indentationLevel: Int, isLargeTable: Bool = false) {
+      self.label = label
+      self.indentationLevel = indentationLevel
+      self.isLargeTable = isLargeTable
+    }
   }
 
   /// A style that controls how `StructuredText` renders tables.

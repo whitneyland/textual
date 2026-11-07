@@ -1,0 +1,303 @@
+#if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
+  import SwiftUI
+  import Testing
+  import UIKit
+
+  @testable import Textual
+
+  // Renders parsed content through the production `StructuredText` path, then checks the source
+  // maps against the resolved `Text.Layout` values.
+
+  @MainActor
+  struct RenderedSourceMappingTests {
+    static let markdown = """
+      # Heading one
+
+      Plain **bold** and *italic* with a [link](https://example.com) and repeated word, \
+      repeated word.
+
+      Emoji 👍🏽 and café with combining cafe\u{301} plus مرحبا بالعالم mixed.
+
+      Inline math $x^2$ then after math.
+
+      ```swift
+      let value = repeated
+      ```
+
+      | Name | Value |
+      | --- | --- |
+      | alpha | beta |
+      """
+
+    struct Target: CustomTestStringConvertible, Sendable {
+      let word: String
+      let occurrence: Int
+
+      var testDescription: String { "\(word) #\(occurrence)" }
+    }
+
+    nonisolated static let targets: [Target] = [
+      .init(word: "Heading", occurrence: 1),
+      .init(word: "bold", occurrence: 1),
+      .init(word: "repeated", occurrence: 2),
+      .init(word: "👍🏽", occurrence: 1),
+      .init(word: "cafe\u{301}", occurrence: 1),
+      .init(word: "بالعالم", occurrence: 1),
+      .init(word: "after", occurrence: 1),
+      .init(word: "value", occurrence: 1),
+      .init(word: "beta", occurrence: 1),
+    ]
+
+    static func document() throws -> AttributedString {
+      try AttributedStringMarkdownParser.markdown(syntaxExtensions: [.math])
+        .attributedString(for: markdown)
+    }
+
+    @Test(arguments: [false, true])
+    func layoutStringsMatchSourceThroughTheMap(sectioned: Bool) async throws {
+      let document = try Self.document()
+      let source = NSString(string: String(document.characters[...]))
+      let layouts = try await RenderedLayouts.capture(Self.view(document, sectioned: sectioned))
+
+      #expect(!layouts.isEmpty)
+
+      for layout in layouts {
+        let map = try #require(layout.sourceMap, "Every StructuredText fragment has a source map")
+        let layoutString = layout.attributedString.string as NSString
+
+        #expect(
+          map.layoutLength == layoutString.length,
+          "Layout length differs for source \(map.sourceRange)"
+        )
+
+        for segment in map.segments where segment.isIdentity {
+          let expected = source.substring(with: NSRange(segment.source))
+          let actual = layoutString.substring(with: NSRange(segment.layout))
+          #expect(actual == expected, "Segment \(segment.source) maps to different characters")
+        }
+      }
+    }
+
+    @Test(arguments: [false, true], targets)
+    func highlightAndTapKnownWord(sectioned: Bool, target: Target) async throws {
+      let document = try Self.document()
+      let source = NSString(string: String(document.characters[...]))
+      let wordRange = try #require(source.range(of: target.word, occurrence: target.occurrence))
+      let collection = try await RenderedLayouts.captureCollection(
+        Self.view(document, sectioned: sectioned)
+      )
+
+      let layout = try #require(
+        collection.layouts.first { $0.sourceMap?.layoutRange(forSourceRange: wordRange) != nil },
+        "No fragment contains \(target.word)"
+      )
+      let layoutRange = try #require(layout.sourceMap?.layoutRange(forSourceRange: wordRange))
+      let rects = layout.decorationRects(for: layoutRange)
+
+      #expect(!rects.isEmpty, "No highlight rectangles for \(target.word)")
+
+      let rect = try #require(rects.first)
+      let point = CGPoint(x: rect.midX + layout.origin.x, y: rect.midY + layout.origin.y)
+      let tapped = try #require(collection.sourceRange(at: point), "Tap is not on text")
+
+      #expect(tapped.overlaps(wordRange), "Tap on \(target.word) resolved to \(tapped)")
+    }
+
+    @Test func attachmentPlaceholderMapsToItsSource() async throws {
+      // Inline math parses to one U+FFFC character with an attachment, and renders as one
+      // placeholder character.
+      let document = try Self.document()
+      let source = NSString(string: String(document.characters[...]))
+      let attachmentLocation = source.range(of: "\u{FFFC}").location
+      try #require(attachmentLocation != NSNotFound)
+      let attachmentRange = attachmentLocation..<(attachmentLocation + 1)
+
+      let layouts = try await RenderedLayouts.capture(Self.view(document, sectioned: false))
+      let layout = try #require(
+        layouts.first { $0.sourceMap?.layoutRange(forSourceRange: attachmentRange) != nil }
+      )
+      let layoutRange = try #require(layout.sourceMap?.layoutRange(forSourceRange: attachmentRange))
+      let layoutString = layout.attributedString.string as NSString
+
+      #expect(layoutRange.count == 1)
+      #expect(layoutString.substring(with: NSRange(layoutRange)) == "\u{FFFC}")
+      #expect(!layout.decorationRects(for: layoutRange).isEmpty)
+    }
+
+    @Test func textLayoutInternalsAreReadable() async throws {
+      // Textual reads `NSTextLineFragment` and `CTRun` through `Mirror` reflection. When this
+      // test fails on a new OS, selection, highlight, and tap geometry do not work.
+      let document = try Self.document()
+      let layouts = try await RenderedLayouts.capture(Self.view(document, sectioned: false))
+
+      for layout in layouts {
+        let base = try #require((layout as? LiveTextLayout)?.base)
+        for line in base {
+          #expect(
+            line.lineFragment != nil,
+            "Mirror lookup of NSTextLineFragment failed. Check Layout+Internals.swift."
+          )
+          for run in line {
+            #expect(run.ctRun != nil, "Mirror lookup of CTRun failed. Check Layout+Internals.swift.")
+          }
+        }
+      }
+    }
+
+    @Test func decorationModelReportsFramesAndUpdatesOneFragment() async throws {
+      let document = try Self.document()
+      let source = NSString(string: String(document.characters[...]))
+      let first = source.range(of: "repeated", occurrence: 1)!
+      let second = source.range(of: "repeated", occurrence: 2)!
+      let code = source.range(of: "value", occurrence: 1)!
+      let model = TextDecorationModel(coordinateSpace: .named("document"))
+
+      model.decorations = [
+        .init(id: "word", range: first, style: .fill(.yellow), reportsFrames: true),
+        // Code blocks scroll by default and have their own selection layouts. Decorations still
+        // draw, because each fragment draws its own.
+        .init(id: "code", range: code, style: .fill(.yellow), reportsFrames: true),
+      ]
+
+      let host = try await RenderedLayouts.host(
+        Self.view(document, sectioned: true, overflowMode: .scroll)
+          .textual.textDecorations(model)
+          .coordinateSpace(.named("document"))
+      )
+      defer { _ = host }
+
+      #expect(model.registeredFragmentCount > 1)
+      let frames = try #require(model.frames["word"])
+      #expect(!frames.isEmpty)
+      #expect(!(model.frames["code"] ?? []).isEmpty)
+
+      model.decorations = [
+        .init(id: "word", range: second, style: .fill(.yellow), reportsFrames: true),
+        .init(id: "code", range: code, style: .fill(.yellow), reportsFrames: true),
+      ]
+      #expect(model.lastUpdatedFragmentCount == 1)
+
+      try await RenderedLayouts.settle(host)
+      let movedFrames = try #require(model.frames["word"])
+      #expect(movedFrames != frames)
+    }
+
+    @Test func equalLengthChangedCharactersUseAnOpaqueMap() async throws {
+      let original = AttributedString("first")
+      let layouts = try await RenderedLayouts.capture(
+        TextFragment(AttributedString("other"), source: .init(original[original.startIndex..<original.endIndex]))
+          .coordinateSpace(.textContainer)
+      )
+      let map = try #require(layouts.first?.sourceMap)
+      #expect(!map.segments[0].isIdentity)
+      #expect(map.sourceRange(forLayoutRange: 1..<2) == 0..<5)
+      #expect(map.layoutRange(forSourceRange: 1..<2) == 0..<5)
+    }
+
+    @MainActor @Observable final class DecorationOwner {
+      var model = TextDecorationModel()
+    }
+
+    struct OwnedDecorationView: View {
+      let owner: DecorationOwner
+      let document: AttributedString
+      var body: some View {
+        StructuredText(parsed: document).textual.textDecorations(owner.model)
+      }
+    }
+
+    @Test func replacingDecorationModelTransfersRegistration() async throws {
+      let document = try Self.document()
+      let owner = DecorationOwner()
+      let old = owner.model
+      let host = try await RenderedLayouts.host(OwnedDecorationView(owner: owner, document: document))
+      #expect(old.registeredFragmentCount > 0)
+      owner.model = TextDecorationModel()
+      try await RenderedLayouts.settle(host)
+      #expect(old.registeredFragmentCount == 0)
+      #expect(owner.model.registeredFragmentCount > 0)
+    }
+
+    /// Wrap mode keeps code blocks and tables in the root layout collection, so that one
+    /// collection can hit-test every target. Scroll mode gives them their own collections.
+    static func view(
+      _ document: AttributedString,
+      sectioned: Bool,
+      overflowMode: OverflowMode = .wrap
+    ) -> some View {
+      VStack(alignment: .leading, spacing: 12) {
+        if sectioned {
+          ForEach(document.structuredTextSections(targetLength: 40)) { section in
+            StructuredText(section: section)
+          }
+        } else {
+          StructuredText(parsed: document)
+        }
+      }
+      .textual.textSelection(.enabled)
+      .textual.overflowMode(overflowMode)
+      .frame(width: 375, alignment: .topLeading)
+    }
+  }
+
+  extension NSString {
+    fileprivate func range(of string: String, occurrence: Int) -> Range<Int>? {
+      var searchRange = NSRange(location: 0, length: length)
+      var found = NSRange(location: NSNotFound, length: 0)
+
+      for _ in 0..<occurrence {
+        found = range(of: string, options: [], range: searchRange)
+        guard found.location != NSNotFound else { return nil }
+        searchRange = NSRange(
+          location: found.upperBound, length: length - found.upperBound
+        )
+      }
+
+      return found.location..<found.upperBound
+    }
+  }
+
+  @MainActor
+  enum RenderedLayouts {
+    final class Box {
+      var collection: (any TextLayoutCollection)?
+    }
+
+    static func capture(_ view: some View) async throws -> [any TextLayout] {
+      try await captureCollection(view).layouts
+    }
+
+    static func captureCollection(_ view: some View) async throws -> any TextLayoutCollection {
+      let box = Box()
+      let host = try await host(
+        view.overlayTextLayoutCollection { collection in
+          box.collection = collection
+          return Color.clear
+        }
+      )
+      defer { _ = host }
+      return try #require(box.collection)
+    }
+
+    static func host(_ view: some View) async throws -> UIHostingController<AnyView> {
+      let controller = UIHostingController(rootView: AnyView(view.fixedSize(horizontal: false, vertical: true)))
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 3000))
+      window.rootViewController = controller
+      window.makeKeyAndVisible()
+      objc_setAssociatedObject(controller, &windowKey, window, .OBJC_ASSOCIATION_RETAIN)
+      try await settle(controller)
+      return controller
+    }
+
+    static func settle(_ controller: UIViewController) async throws {
+      // Text builders, inline styles, and code highlighting resolve after the first pass.
+      for _ in 0..<15 {
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(40))
+      }
+    }
+
+    nonisolated(unsafe) private static var windowKey: UInt8 = 0
+  }
+#endif

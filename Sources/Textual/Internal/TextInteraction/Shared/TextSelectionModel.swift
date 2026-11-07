@@ -83,6 +83,29 @@
     func layoutIndex(of layout: Text.Layout) -> Int? {
       layoutCollection.index(of: layout)
     }
+
+    /// Clears the selection in this model and in the other models of its coordinator.
+    /// Returns `true` when a selection existed.
+    func clearSelectionInGroup() -> Bool {
+      if let coordinator {
+        return coordinator.clearSelection()
+      }
+      guard selectedRange != nil else {
+        return false
+      }
+      selectedRange = nil
+      return true
+    }
+
+    /// The source range of the text at a point, or `nil` when the point is not on text.
+    func sourceRange(at point: CGPoint) -> Range<Int>? {
+      layoutCollection.sourceRange(at: point)
+    }
+
+    /// The source range of a selection range.
+    func sourceRange(for range: TextRange) -> Range<Int>? {
+      layoutCollection.sourceRange(for: range)
+    }
   }
 
   extension TextSelectionModel {

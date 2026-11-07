@@ -20,6 +20,8 @@
     var model: TextSelectionModel
     var exclusionRects: [CGRect]
     var openURL: OpenURLAction
+    var textTapAction: TextTapAction?
+    var selectionActions: [TextSelectionAction] = []
 
     weak var inputDelegate: (any UITextInputDelegate)?
 
@@ -94,7 +96,7 @@
         self.inputDelegate?.selectionDidChange(self)
       }
 
-      let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+      let tapGesture = SourceTapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
       addGestureRecognizer(tapGesture)
 
       selectionInteraction.textInput = self
@@ -109,11 +111,26 @@
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
       let location = gesture.location(in: self)
-      guard let url = model.url(for: location) else {
-        model.selectedRange = nil
+
+      if let url = model.url(for: location) {
+        openURL(url)
         return
       }
-      openURL(url)
+
+      // A tap while text is selected only clears the selection.
+      guard !model.clearSelectionInGroup() else {
+        return
+      }
+
+      guard
+        let textTapAction,
+        let sourceRange = model.sourceRange(at: location)
+      else {
+        return
+      }
+
+      textTapAction(TextTap(sourceRange: sourceRange,
+                            inputUptime: (gesture as? SourceTapGestureRecognizer)?.inputUptime))
     }
 
     @objc private func share(_ sender: Any?) {
@@ -142,6 +159,18 @@
       {
         viewController.present(activityViewController, animated: true)
       }
+    }
+  }
+
+  private final class SourceTapGestureRecognizer: UITapGestureRecognizer {
+    private(set) var inputUptime: TimeInterval?
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+      inputUptime = nil
+      super.touchesBegan(touches, with: event)
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+      inputUptime = touches.first?.timestamp
+      super.touchesEnded(touches, with: event)
     }
   }
 

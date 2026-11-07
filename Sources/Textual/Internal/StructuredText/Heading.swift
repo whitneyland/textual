@@ -21,12 +21,13 @@ extension StructuredText {
       let resolvedStyle = headingStyle.resolve(configuration: configuration)
 
       AnyView(resolvedStyle)
+        .accessibilityAddTraits(.isHeader)
         .id(content.slugified())
     }
 
     private var label: some View {
       WithInlineStyle(AttributedString(content)) {
-        TextFragment($0)
+        TextFragment($0, source: .init(content))
       }
     }
 

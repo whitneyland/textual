@@ -20,6 +20,9 @@ extension TextFragment {
   @MainActor @Observable final class TextBuilder {
     var text: Text
 
+    /// Source and layout UTF-16 lengths for each run of the content.
+    @ObservationIgnored let runLengths: [(sourceLength: Int, layoutLength: Int)]
+
     @ObservationIgnored private let content: Content
     @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
 
@@ -32,6 +35,7 @@ extension TextFragment {
         in: environment
       )
       self.content = content
+      self.runLengths = content.layoutRunLengths()
       self.cache = NSCache()
       self.cache.countLimit = 10
 
@@ -77,6 +81,7 @@ extension Text {
       if let key, let size = attachmentSizes[key] {
         // Create placeholder
         text = Text(placeholderSize: size)
+          .accessibilityLabel(Text(key.attachment.description))
           .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
           .customAttribute(
             AttachmentAttribute(

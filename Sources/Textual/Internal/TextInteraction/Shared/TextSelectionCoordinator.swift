@@ -30,6 +30,18 @@ import SwiftUI
       compact()
     }
 
+    /// Clears every selection in the group. Returns `true` when a selection existed.
+    func clearSelection() -> Bool {
+      var cleared = false
+      for weakModel in models {
+        guard let model = weakModel.wrapped, model.selectedRange != nil else { continue }
+        model.selectedRange = nil
+        cleared = true
+      }
+      compact()
+      return cleared
+    }
+
     private func compact() {
       models.removeAll {
         $0.wrapped == nil
@@ -40,14 +52,41 @@ import SwiftUI
 
 struct TextSelectionCoordination: ViewModifier {
   #if TEXTUAL_ENABLE_TEXT_SELECTION
+    @Environment(\.sharesTextSelection) private var sharesTextSelection
     @State private var coordinator = TextSelectionCoordinator()
   #endif
 
   func body(content: Content) -> some View {
     #if TEXTUAL_ENABLE_TEXT_SELECTION
-      content.environment(coordinator)
+      if sharesTextSelection {
+        // An ancestor `SharedTextSelection` provides the coordinator.
+        content
+      } else {
+        content.environment(coordinator)
+      }
     #else
       content
     #endif
   }
+}
+
+/// Provides one selection coordinator to all structured text in a subtree.
+struct SharedTextSelection: ViewModifier {
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    @State private var coordinator = TextSelectionCoordinator()
+  #endif
+
+  func body(content: Content) -> some View {
+    #if TEXTUAL_ENABLE_TEXT_SELECTION
+      content
+        .environment(coordinator)
+        .environment(\.sharesTextSelection, true)
+    #else
+      content
+    #endif
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var sharesTextSelection: Bool = false
 }

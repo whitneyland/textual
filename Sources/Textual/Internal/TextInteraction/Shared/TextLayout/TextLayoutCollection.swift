@@ -42,9 +42,14 @@
     var origin: CGPoint { get }
     var bounds: CGRect { get }
     var lines: [any TextLine] { get }
+    var sourceMap: TextSourceMap? { get }
   }
 
   extension TextLayout {
+    var sourceMap: TextSourceMap? {
+      nil
+    }
+
     var frame: CGRect {
       bounds.offsetBy(dx: origin.x, dy: origin.y)
     }

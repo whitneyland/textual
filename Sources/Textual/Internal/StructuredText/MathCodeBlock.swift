@@ -6,9 +6,11 @@ extension StructuredText {
     @Environment(\.mathProperties) private var mathProperties
 
     private let content: AttributedString
+    private let source: TextFragmentSource
     private let indentationLevel: Int
 
     init(_ content: AttributedSubstring) {
+      self.source = TextFragmentSource(content, isOpaque: true)
       let latex = String(content.characters[...])
         .trimmingCharacters(in: .whitespacesAndNewlines)
       let attachment = MathAttachment(latex: latex, style: .block)
@@ -32,7 +34,7 @@ extension StructuredText {
 
     private var label: some View {
       WithInlineStyle(content) {
-        TextFragment($0)
+        TextFragment($0, source: source)
       }
     }
   }

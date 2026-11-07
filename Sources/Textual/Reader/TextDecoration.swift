@@ -1,0 +1,191 @@
+import SwiftUI
+
+/// A visual decoration for a range of source text, such as a speech highlight.
+///
+/// Decorations do not change the text or its layout. Textual draws them behind the text from
+/// the resolved layout geometry.
+///
+/// The range is in source offsets: UTF-16 offsets into the content of a ``StructuredText``,
+/// plus its source offset. An empty range draws nothing.
+public struct TextDecoration: Identifiable, Hashable, Sendable {
+  /// The appearance of a decoration.
+  public enum Style: Hashable, Sendable {
+    /// Fills the text bounds of the range.
+    case fill(Color, cornerRadius: CGFloat = 3)
+    /// Draws a line below the text of the range.
+    case underline(Color, thickness: CGFloat = 2)
+  }
+
+  /// The identifier. Use a stable value for a decoration that moves, such as `"word"`.
+  public var id: String
+
+  /// The UTF-16 source range.
+  public var range: Range<Int>
+
+  /// The appearance.
+  public var style: Style
+
+  /// When `true`, ``TextDecorationModel/frames`` reports the frames of this decoration.
+  ///
+  /// Report only the decorations that a host needs, for example to scroll the active sentence
+  /// into view. Each report updates the model observers.
+  public var reportsFrames: Bool
+
+  public init(id: String, range: Range<Int>, style: Style, reportsFrames: Bool = false) {
+    self.id = id
+    self.range = range
+    self.style = style
+    self.reportsFrames = reportsFrames
+  }
+}
+
+/// The decorations for one or more ``StructuredText`` views.
+///
+/// Attach a model with ``TextualNamespace/textDecorations(_:)``. When you set
+/// ``decorations``, the model sends each text fragment only the decorations that overlap its
+/// source range. A fragment updates only when its own decorations change. A word highlight
+/// that moves inside one paragraph updates that paragraph only.
+///
+/// Fragments register when they appear and unregister when they disappear. In a lazy
+/// container, fragments that are not loaded do no work and report no frames.
+@MainActor @Observable
+public final class TextDecorationModel {
+  /// The current decorations. Setting this value updates the affected fragments.
+  public var decorations: [TextDecoration] {
+    get { storage }
+    set {
+      storage = newValue
+      distribute()
+    }
+  }
+
+  /// Frames of the decorations that set ``TextDecoration/reportsFrames``, in the model
+  /// coordinate space. A decoration has no entry until a loaded fragment lays it out.
+  public private(set) var frames: [TextDecoration.ID: [CGRect]] = [:]
+
+  /// The number of fragments that received new decorations in the last update.
+  ///
+  /// Use this value to measure update cost. It does not trigger observation.
+  @ObservationIgnored public private(set) var lastUpdatedFragmentCount = 0
+
+  /// The number of registered fragments.
+  public var registeredFragmentCount: Int {
+    buckets.count
+  }
+
+  @ObservationIgnored let coordinateSpace: NamedCoordinateSpace?
+
+  @ObservationIgnored private var storage: [TextDecoration] = []
+  @ObservationIgnored private var buckets: [ObjectIdentifier: TextDecorationBucket] = [:]
+  @ObservationIgnored private var bucketFrames: [ObjectIdentifier: [TextDecoration.ID: [CGRect]]] =
+    [:]
+
+  /// Creates a model.
+  ///
+  /// - Parameter coordinateSpace: The coordinate space for ``frames``, usually the content of
+  ///   the host scroll view. When `nil`, frames use the global coordinate space.
+  public init(coordinateSpace: NamedCoordinateSpace? = nil) {
+    self.coordinateSpace = coordinateSpace
+  }
+
+  /// Reveals a loaded decoration inside an iOS horizontal overflow container.
+  ///
+  /// The host controls whether to follow. This operation changes only the nearest horizontal
+  /// scroller; the host remains responsible for vertical navigation and loading sections.
+  /// Returns `true` when a scroll offset changed. Other platforms return `false`.
+  @discardableResult
+  public func revealHorizontally(_ id: TextDecoration.ID) -> Bool {
+    var changed = false
+    for (key, bucket) in buckets where bucketFrames[key]?[id]?.isEmpty == false {
+      if bucket.revealHorizontally?(id) == true { changed = true }
+    }
+    return changed
+  }
+
+  func register(_ bucket: TextDecorationBucket, sourceRange: Range<Int>) {
+    let id = ObjectIdentifier(bucket)
+    if bucket.sourceRange != sourceRange {
+      bucketFrames[id] = nil
+      recomputeFrames()
+    }
+    bucket.sourceRange = sourceRange
+    buckets[id] = bucket
+    update(bucket)
+  }
+
+  func unregister(_ bucket: TextDecorationBucket) {
+    let id = ObjectIdentifier(bucket)
+    buckets[id] = nil
+
+    if bucketFrames.removeValue(forKey: id) != nil {
+      recomputeFrames()
+    }
+  }
+
+  func setFrames(_ frames: [TextDecoration.ID: [CGRect]], for bucket: TextDecorationBucket,
+                 decorationSnapshot: [TextDecoration]? = nil) {
+    if let decorationSnapshot, decorationSnapshot != bucket.decorations { return }
+    let id = ObjectIdentifier(bucket)
+    guard buckets[id] != nil, bucketFrames[id] != frames else {
+      return
+    }
+
+    bucketFrames[id] = frames.isEmpty ? nil : frames
+    recomputeFrames()
+  }
+
+  private func distribute() {
+    var updated = 0
+    for bucket in buckets.values {
+      let previous = bucket.decorations
+      guard update(bucket) else { continue }
+      // Invalidate only changed decorations. A stable sentence decoration must keep its
+      // geometry when the word moves inside the sentence, or following would jump each word.
+      let unchangedIDs = Set(previous.filter { bucket.decorations.contains($0) }.map(\.id))
+      let id = ObjectIdentifier(bucket)
+      bucketFrames[id] = bucketFrames[id]?.filter { unchangedIDs.contains($0.key) }
+      updated += 1
+    }
+    if updated > 0 { recomputeFrames() }
+    lastUpdatedFragmentCount = updated
+  }
+
+  @discardableResult
+  private func update(_ bucket: TextDecorationBucket) -> Bool {
+    let range = bucket.sourceRange
+    let decorations = storage.filter { decoration in
+      !decoration.range.isEmpty && decoration.range.overlaps(range)
+    }
+
+    guard decorations != bucket.decorations else {
+      return false
+    }
+
+    bucket.decorations = decorations
+    return true
+  }
+
+  private func recomputeFrames() {
+    var frames: [TextDecoration.ID: [CGRect]] = [:]
+    for bucketFrames in bucketFrames.values {
+      frames.merge(bucketFrames) { $0 + $1 }
+    }
+
+    if frames != self.frames {
+      self.frames = frames
+    }
+  }
+}
+
+/// The decorations of one text fragment.
+@MainActor @Observable
+final class TextDecorationBucket {
+  var decorations: [TextDecoration] = []
+  @ObservationIgnored var sourceRange: Range<Int> = 0..<0
+  @ObservationIgnored var revealOwner: ObjectIdentifier?
+  @ObservationIgnored var revealHorizontally: ((TextDecoration.ID) -> Bool)?
+}
+
+extension EnvironmentValues {
+  @Entry var textDecorationModel: TextDecorationModel? = nil
+}

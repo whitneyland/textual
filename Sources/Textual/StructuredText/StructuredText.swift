@@ -102,35 +102,88 @@ import SwiftUI
 /// When you need to parse something other than Markdown, use ``init(_:parser:)`` with a custom
 /// ``MarkupParser`` implementation.
 public struct StructuredText: View {
-  @State private var attributedString = AttributedString()
+  private enum Source {
+    case markup(String, any MarkupParser)
+    case parsed(AttributedString, sourceOffset: Int)
+  }
 
-  private let markup: String
-  private let parser: any MarkupParser
+  private let source: Source
 
   /// Creates a structured-text view by parsing `markup` with a custom parser.
   ///
   /// Use this initializer when you want to provide your own `MarkupParser` implementation.
   public init(_ markup: String, parser: any MarkupParser) {
-    self.markup = markup
-    self.parser = parser
+    self.source = .markup(markup, parser)
+  }
+
+  /// Creates a structured-text view from content that is already parsed.
+  ///
+  /// Use this initializer when other code must use the same parsed content as the display, for
+  /// example to narrate it. The view does not parse again.
+  ///
+  /// Source positions in this view, such as in ``TextDecoration``, ``TextTap``, and
+  /// ``TextSelectionAction``, are UTF-16 offsets into the characters of `content`, plus
+  /// `sourceOffset`. When you divide a document into sections, pass the offset of each section
+  /// in the document, so that all sections use document offsets.
+  ///
+  /// - Parameters:
+  ///   - content: Parsed content, for example from ``MarkupParser/attributedString(for:)``.
+  ///   - sourceOffset: The UTF-16 offset of `content` in its document.
+  public init(parsed content: AttributedString, sourceOffset: Int = 0) {
+    self.source = .parsed(content, sourceOffset: sourceOffset)
+  }
+
+  /// Creates a structured-text view for one section of a parsed document.
+  ///
+  /// Source positions use the offsets of the document that contains the section.
+  public init(section: Section) {
+    self.init(parsed: section.content, sourceOffset: section.sourceRange.lowerBound)
   }
 
   public var body: some View {
-    WithAttachments(attributedString) {
-      BlockContent(content: $0)
-        .modifier(TextSelectionInteraction())
-        .modifier(TextSelectionCoordination())
+    switch source {
+    case .markup(let markup, let parser):
+      ParsingContent(markup: markup, parser: parser)
+    case .parsed(let content, let sourceOffset):
+      Content(attributedString: content)
+        .environment(\.textualSourceOffset, sourceOffset)
     }
-    .coordinateSpace(.textContainer)
-    .onChange(of: markup, initial: true) {
-      markupDidChange(markup)
+  }
+}
+
+extension StructuredText {
+  private struct ParsingContent: View {
+    @State private var attributedString = AttributedString()
+
+    let markup: String
+    let parser: any MarkupParser
+
+    var body: some View {
+      Content(attributedString: attributedString)
+        .environment(\.textualSourceOffset, 0)
+        .onChange(of: markup, initial: true) {
+          markupDidChange(markup)
+        }
     }
-    // Disable line limit to avoid per-fragment truncation
-    .lineLimit(nil)
+
+    private func markupDidChange(_ markup: String) {
+      self.attributedString = (try? parser.attributedString(for: markup)) ?? .init()
+    }
   }
 
-  private func markupDidChange(_ markup: String) {
-    self.attributedString = (try? parser.attributedString(for: markup)) ?? .init()
+  private struct Content: View {
+    let attributedString: AttributedString
+
+    var body: some View {
+      WithAttachments(attributedString) {
+        BlockContent(content: $0)
+          .modifier(TextSelectionInteraction())
+          .modifier(TextSelectionCoordination())
+      }
+      .coordinateSpace(.textContainer)
+      // Disable line limit to avoid per-fragment truncation
+      .lineLimit(nil)
+    }
   }
 }
 

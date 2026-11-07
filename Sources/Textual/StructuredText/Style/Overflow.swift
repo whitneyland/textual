@@ -38,6 +38,10 @@ public struct Overflow<Content: View>: View {
   @Environment(\.overflowMode) private var mode
   @State private var containerWidth: CGFloat?
   @State private var contentHeight: CGFloat?
+  @State private var position = ScrollPosition(idType: Never.self)
+  @State private var tracking = OverflowScrollTracking()
+  @Environment(\.textScrollInteraction) private var scrollInteraction
+  private let scrollState: LargeTableScrollState?
 
   private let content: (OverflowState) -> Content
 
@@ -51,6 +55,13 @@ public struct Overflow<Content: View>: View {
   /// Creates an overflow container that exposes the current overflow state.
   public init(@ViewBuilder content: @escaping (_ state: OverflowState) -> Content) {
     self.content = content
+    self.scrollState = nil
+  }
+
+  init(scrollState: LargeTableScrollState,
+       @ViewBuilder content: @escaping (OverflowState) -> Content) {
+    self.content = content
+    self.scrollState = scrollState
   }
 
   public var body: some View {
@@ -76,8 +87,31 @@ public struct Overflow<Content: View>: View {
             }
         }
       }
-      .onScrollGeometryChange(for: CGFloat.self, of: \.containerSize.width) {
-        containerWidth = $1
+      .scrollPosition($position)
+      .onScrollGeometryChange(for: OverflowScrollMetrics.self, of: {
+        .init(offset: $0.contentOffset.x, width: $0.containerSize.width,
+              contentWidth: $0.contentSize.width)
+      }) { _, metrics in
+        if containerWidth != metrics.width { containerWidth = metrics.width }
+        let contentChanged = tracking.metrics.contentWidth != metrics.contentWidth
+        tracking.metrics = metrics
+        if let requested = tracking.requested {
+          if abs(metrics.offset - requested) < 0.5 { tracking.requested = nil }
+          else if contentChanged { position.scrollTo(x: requested) }
+        } else if let scrollState, abs(scrollState.offset - metrics.offset) > 0.5 {
+          scrollState.offset = max(0, metrics.offset)
+        }
+      }
+      .onChange(of: scrollState?.offset, initial: true) { _, offset in
+        guard let offset, abs(tracking.metrics.offset - offset) > 0.5 else { return }
+        tracking.requested = offset
+        position.scrollTo(x: offset)
+      }
+      .onScrollPhaseChange { _, phase in
+        if phase == .tracking || phase == .interacting {
+          tracking.requested = nil
+        }
+        if phase == .interacting { scrollInteraction?() }
       }
       // Propagate gesture exclusion area
       .background(
@@ -96,4 +130,16 @@ public struct Overflow<Content: View>: View {
 extension EnvironmentValues {
   @usableFromInline
   @Entry var overflowMode = OverflowMode.scroll
+}
+
+private struct OverflowScrollMetrics: Equatable {
+  var offset: CGFloat = 0
+  var width: CGFloat = 0
+  var contentWidth: CGFloat = 0
+}
+
+@MainActor
+private final class OverflowScrollTracking {
+  var metrics = OverflowScrollMetrics()
+  var requested: CGFloat?
 }

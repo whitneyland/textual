@@ -1,0 +1,214 @@
+import SwiftUI
+import Testing
+@testable import Textual
+
+@MainActor
+struct LargeTableFixTests {
+  @Test func minimumWidthsDoNotShrinkToFit() {
+    let row = TableRowLayout(columnWeights: [3, 40, 6], spacing: 8, alignments: [])
+    let minimums: [CGFloat] = [130, 180, 130]
+    let widths = row.columnWidths(for: 375, count: 3, minimumWidths: minimums)
+    #expect(widths == minimums)
+    #expect(widths.reduce(0, +) + 16 > 375)
+  }
+
+  @Test func continuationStripingUsesOriginalRows() {
+    var cells: [StructuredText.TableCell.Identifier: CGRect] = [:]
+    for row in 0..<3 {
+      cells[.init(row: row, column: 0, sourceRow: row + 6)] =
+        CGRect(x: 0, y: row * 21, width: 100, height: 20)
+    }
+    let layout = StructuredText.TableLayout(cells)
+    #expect(layout.rowIndices == 0..<3)
+    #expect(layout.sourceRowIndex(for: 0) == 6)
+    #expect(layout.evenRowBounds == [layout.rowBounds(0), layout.rowBounds(2)])
+  }
+
+  @Test func staleMeasurementsCannotRestoreOldFontMinimums() {
+    let state = LargeTableScrollState()
+    let normal = LargeTableSizingContext(text: TextEnvironmentValues(), weights: [3, 40, 6], spacing: 1)
+    state.configure(normal)
+    let oldEpoch = state.epoch
+    state.report([60, 70, 60], outerInsets: 2, epoch: oldEpoch)
+    var text = TextEnvironmentValues()
+    text.dynamicTypeSize = .accessibility3
+    state.configure(.init(text: text, weights: [3, 40, 6], spacing: 1))
+    state.report([60, 70, 60], outerInsets: 2, epoch: oldEpoch)
+    #expect(state.minimumWidths.isEmpty)
+    state.report([140, 150, 140], outerInsets: 2, epoch: state.epoch)
+    state.report([130, 160, 130], outerInsets: 2, epoch: state.epoch)
+    #expect(state.minimumWidths == [140, 160, 140])
+  }
+}
+
+#if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
+import UIKit
+
+@MainActor
+struct RenderedLargeTableFixTests {
+  final class Rows { var values = Set<Int>() }
+  struct RecordingCells: StructuredText.TableCellStyle {
+    let rows: Rows
+    func makeBody(configuration: Configuration) -> some View {
+      rows.values.insert(configuration.row)
+      return StructuredText.DefaultTableCellStyle().makeBody(configuration: configuration)
+    }
+  }
+  struct CapturingTable: StructuredText.TableStyle {
+    let box: RenderedLayouts.Box
+    func makeBody(configuration: Configuration) -> some View {
+      StructuredText.DefaultTableStyle().makeBody(configuration: configuration)
+        .overlayTextLayoutCollection { collection in
+          box.collection = collection
+          return Color.clear
+        }
+    }
+  }
+  @Observable final class TextSize { var value = DynamicTypeSize.large }
+  struct ReflowingTable: View {
+    let document: AttributedString
+    let size: TextSize
+    let box: RenderedLayouts.Box
+    var gitHub = false
+    var body: some View {
+      let base = StructuredText(parsed: document)
+        .textual.largeTableRowThreshold(0)
+        .textual.textSelection(.enabled)
+        .textual.tableStyle(CapturingTable(box: box))
+        .dynamicTypeSize(size.value).frame(width: 375)
+      if gitHub { base.textual.tableCellStyle(.gitHub) } else { base }
+    }
+  }
+
+  static let narrow = "| ID | Description | Status |\n| --- | --- | --- |\n| 1 | A long description with several words to allocate more width | ok |"
+
+  @Test func continuationKeepsItsDataRowStyle() async throws {
+    let document = try LargeTableTests.document(rows: 60)
+    let sections = document.structuredTextSections(targetLength: 300, largeTableRowThreshold: 50)
+    let section = try #require(sections.first { $0.continuesTable })
+    let table = try #require(section.content.blockRuns().first)
+    let originalRows = section.content[table.range].blockRuns(parent: table.intent).compactMap { row -> Int? in
+      if case .tableRow(let index) = row.intent?.kind { return index }
+      return nil
+    }
+    let rows = Rows()
+    let host = try await RenderedLayouts.host(StructuredText(section: section)
+      .textual.textSelection(.enabled).textual.tableCellStyle(RecordingCells(rows: rows))
+      .frame(width: 375))
+    defer { _ = host }
+    #expect(!originalRows.isEmpty)
+    #expect(!rows.values.contains(0))
+    #expect(rows.values == Set(originalRows))
+  }
+
+  @Test func firstTableHeaderIsStillRowZero() async throws {
+    let document = try LargeTableTests.document(rows: 1)
+    let rows = Rows()
+    let host = try await RenderedLayouts.host(StructuredText(parsed: document)
+      .textual.largeTableRowThreshold(0).textual.textSelection(.enabled)
+      .textual.tableCellStyle(RecordingCells(rows: rows)).frame(width: 375))
+    defer { _ = host }
+    #expect(rows.values == [0, 1])
+  }
+
+  @Test(arguments: [false, true])
+  func accessibilityCellsHaveTextAndTapGeometry(gitHub: Bool) async throws {
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: Self.narrow)
+    let box = RenderedLayouts.Box()
+    let base = StructuredText(parsed: document).textual.largeTableRowThreshold(0)
+      .textual.textSelection(.enabled).textual.tableStyle(CapturingTable(box: box))
+      .dynamicTypeSize(.accessibility3).frame(width: 375)
+    let view = gitHub ? AnyView(base.textual.tableCellStyle(.gitHub)) : AnyView(base)
+    let host = try await RenderedLayouts.host(view)
+    defer { _ = host }
+    let collection = try #require(box.collection)
+    #expect(collection.layouts.count == 6)
+    for cell in collection.layouts {
+      #expect(cell.frame.width > 1, "Nonempty cell text needs visible width")
+    }
+    let source = String(document.characters) as NSString
+    let range = source.range(of: "Status")
+    let status = try #require(collection.layouts.first { $0.attributedString.string == "Status" })
+    let layoutRange = try #require(status.sourceMap?.layoutRange(forSourceRange: range.location..<range.upperBound))
+    let rect = try #require(status.decorationRects(for: layoutRange).first)
+    let tap = try #require(collection.sourceRange(at: CGPoint(x: rect.midX + status.origin.x,
+                                                              y: rect.midY + status.origin.y)))
+    #expect(tap.overlaps(range.location..<range.upperBound))
+  }
+
+  @Test(arguments: [false, true])
+  func fontChangesRecomputeMinimumsAndOverflow(gitHub: Bool) async throws {
+    let markdown = "| ID | Description | Status | Owner | Count | Note |\n| --- | --- | --- | --- | --- | --- |\n| 1 | A long description with several words | ok | owner | 1 | note |"
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+    let box = RenderedLayouts.Box()
+    let size = TextSize()
+    let host = try await RenderedLayouts.host(ReflowingTable(document: document, size: size, box: box, gitHub: gitHub))
+    defer { _ = host }
+    #expect(Self.horizontalScrollers(in: host.view).isEmpty)
+    size.value = .accessibility3
+    try await RenderedLayouts.settle(host)
+    #expect(!Self.horizontalScrollers(in: host.view).isEmpty)
+    #expect(try #require(box.collection).layouts.allSatisfy { $0.frame.width > 1 })
+    size.value = .large
+    try await RenderedLayouts.settle(host)
+    #expect(Self.horizontalScrollers(in: host.view).isEmpty)
+  }
+
+  @Test func horizontalPositionIsSharedBetweenChunks() async throws {
+    let document = try LargeTableTests.document(rows: 60)
+    let sections = document.structuredTextSections(targetLength: 300, largeTableRowThreshold: 50)
+      .filter { $0.content.runs.first?[LargeTableAttribute.self] != nil }
+    let coordinator = LargeTableScrollCoordinator()
+    let host = try await RenderedLayouts.host(VStack(spacing: 0) {
+      ForEach(Array(sections.prefix(2))) { StructuredText(section: $0).textual.textSelection(.enabled) }
+    }.environment(\.largeTableScrollCoordinator, coordinator)
+      .dynamicTypeSize(.accessibility3).frame(width: 375))
+    defer { _ = host }
+    let scrolls = Self.horizontalScrollers(in: host.view)
+    #expect(scrolls.count == 2)
+    let first = try #require(scrolls.first)
+    let maximum = first.contentSize.width - first.bounds.width
+    let target = min(30, maximum / 2)
+    #expect(target > 0)
+    first.setContentOffset(CGPoint(x: target, y: first.contentOffset.y), animated: false)
+    try await RenderedLayouts.settle(host)
+    for scroll in scrolls { #expect(abs(scroll.contentOffset.x - target) < 1) }
+  }
+
+  @Test func rightToLeftOverflowStartsAtTheLeadingColumn() async throws {
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: Self.narrow)
+    let model = TextDecorationModel()
+    model.decorations = [TextDecoration(id: "header", range: 0..<2,
+                                       style: .fill(.clear), reportsFrames: true)]
+    let host = try await RenderedLayouts.host(StructuredText(parsed: document)
+      .textual.largeTableRowThreshold(0).textual.textSelection(.enabled)
+      .textual.textDecorations(model).environment(\.layoutDirection, .rightToLeft)
+      .dynamicTypeSize(.accessibility3).frame(width: 375))
+    defer { _ = host }
+    let header = try #require(model.frames["header"]?.first)
+    #expect(header.width > 1)
+    #expect(header.minX >= -0.5 && header.maxX <= 375.5)
+  }
+
+  @Test func horizontalOverflowKeepsTheOuterSectionsLazy() async throws {
+    let document = try LargeTableTests.document(rows: 1000)
+    let sections = document.structuredTextSections(targetLength: 600, largeTableRowThreshold: 50)
+    let model = TextDecorationModel()
+    let host = try await RenderedLayouts.host(ScrollView {
+      LazyVStack(spacing: 0) {
+        ForEach(sections) { StructuredText(section: $0) }
+      }.textual.sharedTextSelection().textual.sharedTableScrolling()
+    }.textual.textSelection(.enabled).textual.textDecorations(model)
+      .dynamicTypeSize(.accessibility3).frame(width: 375, height: 600))
+    defer { _ = host }
+    #expect(model.registeredFragmentCount > 0)
+    #expect(model.registeredFragmentCount < 200, "Unloaded table chunks must not create cells")
+  }
+
+  private static func horizontalScrollers(in view: UIView) -> [UIScrollView] {
+    let own = (view as? UIScrollView).map { [$0] } ?? []
+    return own.filter { $0.contentSize.width > $0.bounds.width + 1 }
+      + view.subviews.flatMap { horizontalScrollers(in: $0) }
+  }
+}
+#endif

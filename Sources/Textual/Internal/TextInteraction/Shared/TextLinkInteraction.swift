@@ -11,6 +11,10 @@ import SwiftUI
 
 struct TextLinkInteraction: ViewModifier {
   @Environment(\.openURL) private var openURL
+  @Environment(\.textTapAction) private var textTapAction
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    @Environment(\.textSelection) private var textSelection
+  #endif
 
   func body(content: Content) -> some View {
     #if TEXTUAL_ENABLE_LINKS
@@ -47,10 +51,26 @@ struct TextLinkInteraction: ViewModifier {
             run.typographicBounds.rect.contains(localPoint)
           }
           guard let url = run?.url else {
+            handleTextTap(at: localPoint, layout: layout)
             return
           }
           openURL(url)
         }
+    }
+
+    private func handleTextTap(at localPoint: CGPoint, layout: Text.Layout) {
+      #if TEXTUAL_ENABLE_TEXT_SELECTION
+        // With selection enabled, the platform selection interaction handles text taps.
+        guard
+          let textTapAction,
+          !textSelection.allowsSelection,
+          let sourceRange = LiveTextLayout(base: layout, origin: .zero)
+            .sourceRange(at: localPoint)
+        else {
+          return
+        }
+        textTapAction(TextTap(sourceRange: sourceRange))
+      #endif
     }
   #endif
 }
