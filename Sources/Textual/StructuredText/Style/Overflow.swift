@@ -95,6 +95,7 @@ public struct Overflow<Content: View>: View {
         .frame(minWidth: codeState?.minimumWidths.first ?? 0, alignment: .leading)
       }
       .scrollPosition($position)
+      .environment(\.textOverflowScrollState, scrollState)
       .onScrollGeometryChange(for: OverflowScrollMetrics.self, of: {
         .init(offset: $0.contentOffset.x, width: $0.containerSize.width,
               contentWidth: $0.contentSize.width)
@@ -106,16 +107,27 @@ public struct Overflow<Content: View>: View {
           if abs(metrics.offset - requested) < 0.5 { tracking.requested = nil }
           else if contentChanged { position.scrollTo(x: requested) }
         } else if let scrollState, abs(scrollState.offset - metrics.offset) > 0.5 {
-          scrollState.offset = max(0, metrics.offset)
+          if tracking.followsSharedOffset {
+            // Layout and delayed callbacks from a follower cannot replace the shared target.
+            tracking.requested = scrollState.offset
+            position.scrollTo(x: scrollState.offset)
+          } else {
+            scrollState.offset = max(0, metrics.offset)
+          }
         }
       }
       .onChange(of: scrollState?.offset, initial: true) { _, offset in
-        guard let offset, abs(tracking.metrics.offset - offset) > 0.5 else { return }
+        guard let offset,
+          abs(tracking.metrics.offset - offset) > 0.5 || tracking.requested != nil else { return }
+        // A native reveal can already match the new target while an older point request
+        // is still pending. Replace that request too, so it cannot restore the old offset.
+        tracking.followsSharedOffset = true
         tracking.requested = offset
         position.scrollTo(x: offset)
       }
       .onScrollPhaseChange { _, phase in
         if phase == .tracking || phase == .interacting {
+          tracking.followsSharedOffset = false
           tracking.requested = nil
         }
         if phase == .interacting { scrollInteraction?() }
@@ -137,6 +149,8 @@ public struct Overflow<Content: View>: View {
 extension EnvironmentValues {
   @usableFromInline
   @Entry var overflowMode = OverflowMode.scroll
+
+  @Entry var textOverflowScrollState: LargeTableScrollState? = nil
 }
 
 private struct OverflowScrollMetrics: Equatable {
@@ -149,6 +163,7 @@ private struct OverflowScrollMetrics: Equatable {
 private final class OverflowScrollTracking {
   var metrics = OverflowScrollMetrics()
   var requested: CGFloat?
+  var followsSharedOffset = false
 }
 
 private struct OverflowContentMeasurement: Equatable {
