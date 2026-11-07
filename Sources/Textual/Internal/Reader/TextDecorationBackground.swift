@@ -285,28 +285,40 @@ struct TextDecorationBackground: ViewModifier {
               $0.offsetBy(dx: frameOrigin.x, dy: frameOrigin.y)
             }
           }
-          for rect in rects {
+          for (fragmentIndex, rect) in rects.enumerated() {
             let shape = CALayer()
             let color: Color
             switch decoration.style {
-            case .fill(let fill, let cornerRadius):
+            case .fill(let fill, let cornerRadius, let padding):
               color = fill
-              shape.frame = rect
+              shape.frame = rect.insetBy(dx: -padding, dy: 0)
               shape.cornerRadius = cornerRadius
-            case .underline(let underline, let thickness):
+            case .underline(let underline, let thickness, let offset):
               color = underline
-              shape.frame = CGRect(x: rect.minX, y: rect.maxY - thickness,
+              shape.frame = CGRect(x: rect.minX, y: rect.maxY - thickness + offset,
                                    width: rect.width, height: thickness)
+            case .caret(let marker, let width):
+              guard fragmentIndex == 0 else { continue }
+              color = marker
+              shape.frame = CGRect(x: rect.minX - width, y: rect.minY, width: width, height: rect.height)
             }
             guard color != .clear else { continue }
             shape.backgroundColor = UIColor(color).resolvedColor(with: traitCollection).cgColor
             layers.append(shape)
           }
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.sublayers = layers
-        CATransaction.commit()
+        #if DEBUG || READER_SPIKE
+        let freeze = model.debugFreezeLayers && layer.sublayers?.isEmpty == false
+        #else
+        let freeze = false
+        #endif
+        if !freeze {
+          CATransaction.begin()
+          CATransaction.setDisableActions(true)
+          layer.sublayers = layers
+          CATransaction.commit()
+          model.didUpdateLayer?(decorations, CACurrentMediaTime())
+        }
         model.setFrames(frames, for: bucket, decorationSnapshot: decorations)
       }
     }
@@ -318,23 +330,28 @@ struct TextDecorationBackground: ViewModifier {
 
     var isVisible: Bool {
       switch decoration.style {
-      case .fill(let color, _), .underline(let color, _): color != .clear
+      case .fill(let color, _, _), .underline(let color, _, _), .caret(let color, _): color != .clear
       }
     }
 
     @MainActor @ViewBuilder
     func view(for rect: CGRect) -> some View {
       switch decoration.style {
-      case .fill(let color, let cornerRadius):
+      case .fill(let color, let cornerRadius, let padding):
         RoundedRectangle(cornerRadius: cornerRadius)
           .fill(color)
-          .frame(width: rect.width, height: rect.height)
-          .offset(x: rect.minX, y: rect.minY)
-      case .underline(let color, let thickness):
+          .frame(width: rect.width + 2 * padding, height: rect.height)
+          .offset(x: rect.minX - padding, y: rect.minY)
+      case .underline(let color, let thickness, let offset):
         Rectangle()
           .fill(color)
           .frame(width: rect.width, height: thickness)
-          .offset(x: rect.minX, y: rect.maxY - thickness)
+          .offset(x: rect.minX, y: rect.maxY - thickness + offset)
+      case .caret(let color, let width):
+        Rectangle()
+          .fill(color)
+          .frame(width: width, height: rect.height)
+          .offset(x: rect.minX - width, y: rect.minY)
       }
     }
   }

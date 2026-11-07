@@ -11,9 +11,11 @@ public struct TextDecoration: Identifiable, Hashable, Sendable {
   /// The appearance of a decoration.
   public enum Style: Hashable, Sendable {
     /// Fills the text bounds of the range.
-    case fill(Color, cornerRadius: CGFloat = 3)
+    case fill(Color, cornerRadius: CGFloat = 3, horizontalPadding: CGFloat = 0)
     /// Draws a line below the text of the range.
-    case underline(Color, thickness: CGFloat = 2)
+    case underline(Color, thickness: CGFloat = 2, offset: CGFloat = 0)
+    /// Draws a vertical marker before the first fragment of the range.
+    case caret(Color, width: CGFloat = 3)
   }
 
   /// The identifier. Use a stable value for a decoration that moves, such as `"word"`.
@@ -72,6 +74,15 @@ public final class TextDecorationModel {
   public var registeredFragmentCount: Int {
     buckets.count
   }
+
+  /// Called after a native decoration layer receives its new sublayers.
+  /// The time is host monotonic seconds. This does not report screen presentation.
+  @ObservationIgnored public var didUpdateLayer: (([TextDecoration], Double) -> Void)?
+
+  #if DEBUG || READER_SPIKE
+  /// Validation control: keep visible layers while reported decoration state advances.
+  @ObservationIgnored public var debugFreezeLayers = false
+  #endif
 
   @ObservationIgnored let coordinateSpace: NamedCoordinateSpace?
 
