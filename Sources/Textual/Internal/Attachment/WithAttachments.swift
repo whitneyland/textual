@@ -17,7 +17,7 @@ struct WithAttachments<Content: View>: View {
   @Environment(\.emojiAttachmentLoader) private var emojiAttachmentLoader
   @Environment(\.colorEnvironment) private var colorEnvironment
 
-  @State private var model = Model()
+  @State private var model = AttachmentResolutionModel()
 
   private let attributedString: AttributedString
   private let content: (AttributedString) -> Content
@@ -43,73 +43,76 @@ struct WithAttachments<Content: View>: View {
   }
 }
 
-extension WithAttachments {
-  @MainActor @Observable final class Model {
-    var resolvedAttributedString: AttributedString?
+@MainActor @Observable final class AttachmentResolutionModel {
+  var resolvedAttributedString: AttributedString?
 
-    func resolveAttachments(
-      in attributedString: AttributedString,
-      imageAttachmentLoader: any AttachmentLoader,
-      emojiAttachmentLoader: any AttachmentLoader,
-      environment: ColorEnvironmentValues
-    ) async {
-      guard attributedString.containsValues(for: [\.imageURL, \.textual.emojiURL]) else {
-        return
-      }
+  func resolveAttachments(
+    in attributedString: AttributedString,
+    imageAttachmentLoader: any AttachmentLoader,
+    emojiAttachmentLoader: any AttachmentLoader,
+    environment: ColorEnvironmentValues
+  ) async {
+    resolvedAttributedString = nil
 
-      var attachments: [AnyAttachment] = []
-      var ranges: [Range<AttributedString.Index>] = []
+    guard attributedString.containsValues(for: [\.imageURL, \.textual.emojiURL]) else {
+      return
+    }
 
-      await withTaskGroup(
-        of: (AnyAttachment?, Range<AttributedString.Index>).self
-      ) { group in
-        for run in attributedString.runs {
-          if let imageURL = run.imageURL {
-            group.addTask {
-              let attachment = try? await imageAttachmentLoader.attachment(
-                for: imageURL,
-                text: String(attributedString[run.range].characters[...]),
-                environment: environment
-              )
-              return (attachment.map(AnyAttachment.init), run.range)
-            }
-          } else if let emojiURL = run.textual.emojiURL {
-            group.addTask {
-              let attachment = try? await emojiAttachmentLoader.attachment(
-                for: emojiURL,
-                text: String(attributedString[run.range].characters[...]),
-                environment: environment
-              )
-              return (attachment.map(AnyAttachment.init), run.range)
-            }
+    var attachments: [AnyAttachment] = []
+    var ranges: [Range<AttributedString.Index>] = []
+
+    await withTaskGroup(
+      of: (AnyAttachment?, Range<AttributedString.Index>).self
+    ) { group in
+      for run in attributedString.runs {
+        if let imageURL = run.imageURL {
+          group.addTask {
+            let attachment = try? await imageAttachmentLoader.attachment(
+              for: imageURL,
+              text: String(attributedString[run.range].characters[...]),
+              environment: environment
+            )
+            return (attachment.map { AnyAttachment(erasing: $0) }, run.range)
+          }
+        } else if let emojiURL = run.textual.emojiURL {
+          group.addTask {
+            let attachment = try? await emojiAttachmentLoader.attachment(
+              for: emojiURL,
+              text: String(attributedString[run.range].characters[...]),
+              environment: environment
+            )
+            return (attachment.map { AnyAttachment(erasing: $0) }, run.range)
           }
         }
-
-        for await (attachment, range) in group {
-          guard let attachment else { continue }
-
-          attachments.append(attachment)
-          ranges.append(range)
-        }
       }
 
-      resolveAttachmentsFinished(
-        attributedString: attributedString,
-        attachments: Array(zip(ranges, attachments))
-      )
-    }
+      for await (attachment, range) in group {
+        guard let attachment else { continue }
 
-    private func resolveAttachmentsFinished(
-      attributedString: AttributedString,
-      attachments: [(Range<AttributedString.Index>, AnyAttachment)]
-    ) {
-      var attributedString = attributedString
-
-      for (range, attachment) in attachments {
-        attributedString[range].textual.attachment = attachment
+        attachments.append(attachment)
+        ranges.append(range)
       }
-
-      self.resolvedAttributedString = attributedString
     }
+
+    // A cancelled task can finish after a newer task. Discard its results.
+    guard !Task.isCancelled else { return }
+
+    resolveAttachmentsFinished(
+      attributedString: attributedString,
+      attachments: Array(zip(ranges, attachments))
+    )
+  }
+
+  private func resolveAttachmentsFinished(
+    attributedString: AttributedString,
+    attachments: [(Range<AttributedString.Index>, AnyAttachment)]
+  ) {
+    var attributedString = attributedString
+
+    for (range, attachment) in attachments {
+      attributedString[range].textual.attachment = attachment
+    }
+
+    self.resolvedAttributedString = attributedString
   }
 }

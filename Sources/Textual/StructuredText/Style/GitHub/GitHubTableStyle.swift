@@ -39,10 +39,9 @@ extension StructuredText {
 }
 
 extension StructuredText.TableLayout {
-  fileprivate var evenRowBounds: [CGRect] {
+  var evenRowBounds: [CGRect] {
     rowIndices
-      .dropFirst()
-      .filter { $0.isMultiple(of: 2) }
+      .filter { sourceRowIndex(for: $0) > 0 && sourceRowIndex(for: $0).isMultiple(of: 2) }
       .map { rowBounds($0) }
   }
 }

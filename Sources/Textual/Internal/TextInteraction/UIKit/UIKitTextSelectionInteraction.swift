@@ -22,6 +22,9 @@
     func body(content: Content) -> some View {
       content.overlayPreferenceValue(OverflowFrameKey.self) { frames in
         UIKitTextInteractionOverlay(model: model, overflowFrames: frames)
+          // The rendered fragments expose text, links, and accessible actions. This overlay
+          // handles touch selection and must not appear as a duplicate editable text field.
+          .accessibilityHidden(true)
       }
     }
   }

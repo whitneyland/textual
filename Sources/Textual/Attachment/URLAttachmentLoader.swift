@@ -9,10 +9,12 @@ import SwiftUI
 /// and ``AttachmentLoader/emoji(relativeTo:)`` instead.
 public struct URLAttachmentLoader<Content: Attachment>: AttachmentLoader {
   private let baseURL: URL?
+  private let imageLoader: ImageLoader
   private let content: @Sendable (Image, String) -> Content
 
-  fileprivate init(baseURL: URL?, content: @Sendable @escaping (Image, String) -> Content) {
+  fileprivate init(baseURL: URL?, imageLoader: ImageLoader = .shared, content: @Sendable @escaping (Image, String) -> Content) {
     self.baseURL = baseURL
+    self.imageLoader = imageLoader
     self.content = content
   }
 
@@ -22,7 +24,7 @@ public struct URLAttachmentLoader<Content: Attachment>: AttachmentLoader {
     environment: ColorEnvironmentValues
   ) async throws -> some Attachment {
     let imageURL = URL(string: url.absoluteString, relativeTo: baseURL) ?? url
-    let image = try await ImageLoader.shared.image(for: imageURL)
+    let image = try await imageLoader.image(for: imageURL)
 
     return content(image, text)
   }
@@ -34,6 +36,11 @@ extension AttachmentLoader where Self == URLAttachmentLoader<ImageAttachment> {
   /// - Parameter baseURL: The base URL used to resolve relative URLs.
   public static func image(relativeTo baseURL: URL? = nil) -> Self {
     .init(baseURL: baseURL, content: ImageAttachment.init(image:text:))
+  }
+
+  /// Loads URL images with the supplied session while retaining image decoding and caching.
+  public static func image(relativeTo baseURL: URL? = nil, session: URLSession) -> Self {
+    .init(baseURL: baseURL, imageLoader: ImageLoader(session: session), content: ImageAttachment.init(image:text:))
   }
 }
 

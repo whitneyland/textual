@@ -24,7 +24,7 @@ extension StructuredText {
 
     private var label: some View {
       WithInlineStyle(AttributedString(content)) {
-        TextFragment($0)
+        TextFragment($0, source: .init(content))
       }
     }
 

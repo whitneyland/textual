@@ -7,16 +7,16 @@ extension StructuredText {
     private let content: AttributedSubstring
     private let identifier: TableCell.Identifier
 
-    init(_ content: AttributedSubstring, row: Int, column: Int) {
+    init(_ content: AttributedSubstring, row: Int, column: Int, sourceRow: Int? = nil) {
       self.content = content
-      self.identifier = .init(row: row, column: column)
+      self.identifier = .init(row: row, column: column, sourceRow: sourceRow)
     }
 
     var body: some View {
       let configuration = TableCellStyleConfiguration(
         label: .init(label),
         indentationLevel: indentationLevel,
-        row: identifier.row,
+        row: identifier.sourceRow,
         column: identifier.column
       )
       let resolvedStyle =
@@ -31,7 +31,7 @@ extension StructuredText {
 
     private var label: some View {
       WithInlineStyle(AttributedString(content)) {
-        TextFragment($0)
+        TextFragment($0, source: .init(content))
       }
     }
 
@@ -45,6 +45,13 @@ extension StructuredText.TableCell {
   struct Identifier: Hashable {
     let row: Int
     let column: Int
+    let sourceRow: Int
+
+    init(row: Int, column: Int, sourceRow: Int? = nil) {
+      self.row = row
+      self.column = column
+      self.sourceRow = sourceRow ?? row
+    }
   }
 
   struct BoundsKey: PreferenceKey {

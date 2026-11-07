@@ -159,6 +159,104 @@ struct PatternTokenizerTests {
     )
   }
 
+  @Test func inlineMathIgnoresCurrency() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("Costs $10 per million, dropping to $6 at scale.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "Costs $10 per million, dropping to $6 at scale.")
+      ]
+    )
+  }
+
+  @Test func inlineMathIgnoresCurrencyRanges() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("Plans cost $5-$10, $1,000–$2,000, or $5/$10.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "Plans cost $5-$10, $1,000–$2,000, or $5/$10.")
+      ]
+    )
+  }
+
+  @Test func inlineMathAfterCurrency() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("It costs $5 and $x^2$ is math.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "It costs $5 and "),
+        .init(type: .mathInline, content: "$x^2$", capturedContent: "x^2"),
+        .init(type: .text, content: " is math."),
+      ]
+    )
+  }
+
+  @Test func inlineMathSingleCharacter() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("Let $x$ and $y$ be reals.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "Let "),
+        .init(type: .mathInline, content: "$x$", capturedContent: "x"),
+        .init(type: .text, content: " and "),
+        .init(type: .mathInline, content: "$y$", capturedContent: "y"),
+        .init(type: .text, content: " be reals."),
+      ]
+    )
+  }
+
+  @Test func inlineMathRequiresNonSpaceInsideDelimiters() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("Not math: $ x $ and $x $ and $ x$.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "Not math: $ x $ and $x $ and $ x$.")
+      ]
+    )
+  }
+
+  @Test func inlineMathClosingDelimiterCannotBeEscaped() throws {
+    // given
+    let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])
+
+    // when
+    let tokens = try tokenizer.tokenize("Not math: $a\\$ but $b$ is.")
+
+    // then
+    #expect(
+      tokens == [
+        .init(type: .text, content: "Not math: $a\\$ but "),
+        .init(type: .mathInline, content: "$b$", capturedContent: "b"),
+        .init(type: .text, content: " is."),
+      ]
+    )
+  }
+
   @Test func blockMath() throws {
     // given
     let tokenizer = PatternTokenizer(patterns: [.mathBlock, .mathInline])

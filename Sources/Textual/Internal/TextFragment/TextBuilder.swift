@@ -20,6 +20,9 @@ extension TextFragment {
   @MainActor @Observable final class TextBuilder {
     var text: Text
 
+    /// Source and layout UTF-16 lengths for each run of the content.
+    @ObservationIgnored let runLengths: [(sourceLength: Int, layoutLength: Int)]
+
     @ObservationIgnored private let content: Content
     @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
 
@@ -32,6 +35,7 @@ extension TextFragment {
         in: environment
       )
       self.content = content
+      self.runLengths = content.layoutRunLengths()
       self.cache = NSCache()
       self.cache.countLimit = 10
 
@@ -77,6 +81,7 @@ extension Text {
       if let key, let size = attachmentSizes[key] {
         // Create placeholder
         text = Text(placeholderSize: size)
+          .accessibilityLabel(Text(key.attachment.description))
           .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
           .customAttribute(
             AttachmentAttribute(
@@ -96,8 +101,24 @@ extension Text {
       return text
     }
 
-    self = textValues.reduce(Text(verbatim: "")) { partialResult, text in
-      partialResult + text
+    self = Text(concatenating: textValues[...])
+  }
+
+  // SwiftUI resolves a concatenated Text recursively, a few stack frames per `+`.
+  // Folding runs left to right nests them one level per run, so a block with a
+  // few hundred runs (e.g., syntax-highlighted code) exhausts the 1 MB main-thread
+  // stack on iOS. Joining them as a balanced tree keeps the depth logarithmic.
+  private init(concatenating texts: ArraySlice<Text>) {
+    switch texts.count {
+    case 0:
+      self.init(verbatim: "")
+    case 1:
+      self = texts[texts.startIndex]
+    default:
+      let middle = texts.startIndex + texts.count / 2
+      self =
+        Text(concatenating: texts[..<middle])
+        + Text(concatenating: texts[middle...])
     }
   }
 

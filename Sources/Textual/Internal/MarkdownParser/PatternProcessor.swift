@@ -26,33 +26,37 @@ extension AttributedStringMarkdownParser {
         return attributedString
       }
 
-      var output = AttributedString()
+      var output: AttributedString?
+      var copiedThrough = attributedString.startIndex
 
       for run in attributedString.runs {
         if run.isPreformatted {
-          output.append(attributedString[run.range])
+          continue
         } else {
           let text = String(attributedString[run.range].characters[...])
           let tokens = try tokenizer.tokenize(text)
 
-          if tokens.count == 1, tokens.first?.type == .text {
-            // There are no patterns detected
-            output.append(attributedString[run.range])
+          if tokens.allSatisfy({ $0.type == .text }) {
+            continue
           } else {
+            if output == nil { output = AttributedString() }
+            output?.append(attributedString[copiedThrough..<run.range.lowerBound])
             for token in tokens {
               if let syntaxExtension = syntaxExtensions.firstMatching(token.type),
                 let replacement = syntaxExtension.replace(token, run.attributes)
               {
-                output.append(replacement)
+                output?.append(replacement)
               } else {
                 // Append the token content without replacing
-                output.append(AttributedString(token.content, attributes: run.attributes))
+                output?.append(AttributedString(token.content, attributes: run.attributes))
               }
             }
+            copiedThrough = run.range.upperBound
           }
         }
       }
-
+      guard var output else { return attributedString }
+      output.append(attributedString[copiedThrough..<attributedString.endIndex])
       return output
     }
   }

@@ -13,11 +13,17 @@ extension StructuredText {
           .textual.fontScale(0.85)
           .fixedSize(horizontal: false, vertical: true)
           .monospaced()
-          .padding(16)
+          .padding(.horizontal, 16)
+          .padding(.top, configuration.isFirstSection ? 16 : 0)
+          .padding(.bottom, configuration.isLastSection ? 16 : 0)
       }
       .background(DynamicColor.gitHubSecondaryBackground)
-      .clipShape(RoundedRectangle(cornerRadius: 6))
-      .textual.blockSpacing(.init(top: 0, bottom: 16))
+      .clipShape(UnevenRoundedRectangle(
+        topLeadingRadius: configuration.isFirstSection ? 6 : 0,
+        bottomLeadingRadius: configuration.isLastSection ? 6 : 0,
+        bottomTrailingRadius: configuration.isLastSection ? 6 : 0,
+        topTrailingRadius: configuration.isFirstSection ? 6 : 0))
+      .textual.blockSpacing(.init(top: 0, bottom: configuration.isLastSection ? 16 : 0))
     }
   }
 }

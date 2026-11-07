@@ -47,6 +47,10 @@
 
     let origin: CGPoint
 
+    var sourceMap: TextSourceMap? {
+      base.sourceMap
+    }
+
     private(set) lazy var bounds: CGRect = makeBounds()
     private(set) lazy var lines: [any TextLine] = makeLines()
 
@@ -129,6 +133,9 @@
       } else {
         return base.map { run in
           LiveTextRun(base: run, offset: offset)
+        }.sorted {
+          ($0.slices.map(\.characterRange.lowerBound).min() ?? 0)
+            < ($1.slices.map(\.characterRange.lowerBound).min() ?? 0)
         }
       }
     }
@@ -163,7 +170,7 @@
           base: slice,
           characterRange: characterRange.offset(by: offset)
         )
-      }
+      }.sorted { $0.characterRange.lowerBound < $1.characterRange.lowerBound }
     }
   }
 

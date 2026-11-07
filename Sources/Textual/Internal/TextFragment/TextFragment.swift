@@ -27,17 +27,25 @@ import SwiftUI
 
 struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textEnvironment) private var textEnvironment
+  @Environment(\.textualSourceOffset) private var sourceOffset
+  @Environment(\.textSelectionActions) private var selectionActions
   @State private var textBuilder: TextBuilder?
 
   private let content: Content
+  private let source: TextFragmentSource?
 
-  init(_ content: Content) {
+  init(_ content: Content, source: TextFragmentSource? = nil) {
     self.content = content
+    self.source = source
   }
 
   var body: some View {
-    text
-      .customAttribute(TextFragmentAttribute())
+    // Lazy scroll targets need their actual text size on the first layout pass.
+    let builder = textBuilder ?? TextBuilder(content, environment: textEnvironment)
+    let sourceMap = sourceMap(builder: builder)
+
+    builder.text
+      .customAttribute(TextFragmentAttribute(sourceMap: sourceMap))
       .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
         guard let size, let textBuilder else { return }
         textBuilder.sizeChanged(size, environment: textEnvironment)
@@ -46,21 +54,56 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
         self.textBuilder = TextBuilder(newValue, environment: textEnvironment)
       }
       .modifier(TextSelectionBackground())
+      .modifier(TextDecorationBackground(sourceMap: sourceMap))
       .modifier(AttachmentOverlay(attachments: content.attachments()))
       .modifier(TextLinkInteraction())
+      .accessibilityActions {
+        if let range = sourceMap?.sourceRange, !range.isEmpty {
+          ForEach(selectionActions) { action in
+            Button(action.title) { action.handler(range) }
+          }
+        }
+      }
   }
 
-  private var text: Text {
-    textBuilder?.text ?? Text(verbatim: "")
+  private func sourceMap(builder: TextBuilder) -> TextSourceMap? {
+    guard let source else {
+      return nil
+    }
+
+    let fragmentSource = source.offset(by: sourceOffset)
+    let runLengths = builder.runLengths
+    let layoutLength = runLengths.reduce(0) { $0 + $1.layoutLength }
+
+    guard !fragmentSource.isOpaque else {
+      return TextSourceMap(opaqueSource: fragmentSource.range, layoutLength: layoutLength)
+    }
+
+    // Content that does not keep the source characters, for example after a transformation
+    // that changes the text, maps as one opaque segment rather than with wrong offsets.
+    let sourceLength = runLengths.reduce(0) { $0 + $1.sourceLength }
+    guard sourceLength == fragmentSource.range.count,
+      fragmentSource.characters.map({ $0 == String(content.characters) }) ?? true
+    else {
+      return TextSourceMap(opaqueSource: fragmentSource.range, layoutLength: layoutLength)
+    }
+
+    return TextSourceMap(sourceStart: fragmentSource.range.lowerBound, runs: runLengths)
   }
 }
 
+/// Marks a `Text` as a Textual fragment, and carries its source map into `Text.Layout`.
 struct TextFragmentAttribute: TextAttribute {
+  let sourceMap: TextSourceMap?
 }
 
 extension Text.Layout {
   var isTextFragment: Bool {
     first?.first?[TextFragmentAttribute.self] != nil
+  }
+
+  var sourceMap: TextSourceMap? {
+    first?.first?[TextFragmentAttribute.self]?.sourceMap
   }
 }
 

@@ -15,7 +15,7 @@ extension StructuredText {
     public let label: Label
     /// The indentation level of the table within the document structure.
     public let indentationLevel: Int
-    /// The row index of the cell.
+    /// The row index in the original table. The header has index zero.
     public let row: Int
     /// The column index of the cell.
     public let column: Int

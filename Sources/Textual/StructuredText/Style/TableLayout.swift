@@ -32,6 +32,10 @@ extension StructuredText {
     /// The number of columns in the table.
     public var numberOfColumns: Int { columns.count }
 
+    /// The row index in the original table for a section-local row. The header has index zero.
+    public func sourceRowIndex(for row: Int) -> Int { sourceRows[row] }
+
+    private let sourceRows: [Int]
     private let rows: [Row]
     private let columns: [Column]
 
@@ -52,10 +56,12 @@ extension StructuredText {
         count: columnCount
       )
 
+      var sourceRows = Array(0..<rowCount)
       for (identifier, bounds) in cellBounds {
         let row = identifier.row
         let column = identifier.column
 
+        sourceRows[row] = identifier.sourceRow
         rows[row].minY = min(rows[row].minY, bounds.minY)
         rows[row].height = max(rows[row].height, bounds.height)
 
@@ -63,6 +69,7 @@ extension StructuredText {
         columns[column].width = max(columns[column].width, bounds.width)
       }
 
+      self.sourceRows = sourceRows
       self.rows = rows
       self.columns = columns
       self.bounds = cellBounds.values.reduce(CGRect.null, CGRectUnion)

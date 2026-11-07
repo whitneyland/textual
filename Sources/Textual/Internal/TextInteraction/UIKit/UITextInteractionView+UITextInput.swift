@@ -169,6 +169,29 @@
       model.characterRange(at: point).map(TextRangeBox.init)
     }
 
+    func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+      guard
+        !selectionActions.isEmpty,
+        let rangeBox = textRange as? TextRangeBox,
+        let sourceRange = model.sourceRange(for: rangeBox.wrappedValue)
+      else {
+        return nil
+      }
+
+      let actions = selectionActions.map { action in
+        UIAction(
+          title: action.title,
+          image: action.systemImage.flatMap { UIImage(systemName: $0) },
+          identifier: UIAction.Identifier("Textual.\(action.id)")
+        ) { [weak self] _ in
+          if action.clearsSelection { _ = self?.model.clearSelectionInGroup() }
+          action.handler(sourceRange)
+        }
+      }
+
+      return UIMenu(children: actions + suggestedActions)
+    }
+
     var textInputView: UIView {
       self
     }

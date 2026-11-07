@@ -29,7 +29,10 @@ struct HighlightedTextFragment: View {
   }
 
   var body: some View {
-    TextFragment(model.highlightedCode ?? AttributedString(content))
+    TextFragment(
+      model.highlightedCode ?? AttributedString(content),
+      source: .init(content)
+    )
       .foregroundStyle(theme.foregroundColor)
       .task(id: content) {
         await model.tokenize(
@@ -52,14 +55,34 @@ extension HighlightedTextFragment {
   @MainActor @Observable final class Model {
     var tokens: [CodeToken] = []
     var highlightedCode: AttributedString?
+    private struct Request: Equatable {
+      let code: String
+      let language: String?
+      let intent: [PresentationIntent.IntentType]?
+      let scope: UUID?
+      let range: Range<Int>?
+    }
+    @ObservationIgnored private var resolvedRequest: Request?
 
     func tokenize(content: AttributedSubstring, languageHint: String?) async {
+      guard !Task.isCancelled else { return }
       let code = String(content.characters[...])
+      let layout = content[LargeCodeBlockAttribute.self]
+      let request = Request(code: code, language: languageHint, intent: content.presentationIntent?.components,
+                            scope: layout?.scope, range: layout?.range)
+      guard resolvedRequest != request else { return }
+      resolvedRequest = nil
       tokens = [CodeToken(content: code, type: .plain)]
 
       if let tokenizer = CodeTokenizer.shared, let languageHint {
-        tokens = await tokenizer.tokenize(code: code, language: languageHint)
+        let range = layout.map { $0.range.lowerBound..<($0.range.lowerBound + code.utf16.count) }
+        let result = await tokenizer.tokenize(code: layout?.source ?? code, language: languageHint,
+                                             range: range, scope: layout?.scope)
+        guard !Task.isCancelled else { return }
+        tokens = result
       }
+      guard !Task.isCancelled else { return }
+      resolvedRequest = request
     }
 
     func highlight(

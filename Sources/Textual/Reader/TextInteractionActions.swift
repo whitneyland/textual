@@ -1,0 +1,106 @@
+import SwiftUI
+
+/// A single tap on text in a ``StructuredText``.
+public struct TextTap: Hashable, Sendable {
+  /// The UTF-16 source range of the tapped character. For an attachment, the range covers the
+  /// attachment source.
+  public let sourceRange: Range<Int>
+
+  /// Original UIKit touch-end time, in system-uptime seconds, when available.
+  /// Hosts can use it to measure input-to-feedback delay without automation overhead.
+  public let inputUptime: TimeInterval?
+
+  public init(sourceRange: Range<Int>, inputUptime: TimeInterval? = nil) {
+    self.sourceRange = sourceRange
+    self.inputUptime = inputUptime
+  }
+}
+
+/// An action that responds to a single tap on text.
+///
+/// Textual calls the action only when the tap hits text, is not on a link, and no text is
+/// selected. A tap while text is selected clears the selection and does not call the action.
+public struct TextTapAction: Sendable {
+  let handler: @MainActor @Sendable (TextTap) -> Void
+
+  public init(_ handler: @escaping @MainActor @Sendable (TextTap) -> Void) {
+    self.handler = handler
+  }
+
+  @MainActor func callAsFunction(_ tap: TextTap) {
+    handler(tap)
+  }
+}
+
+/// An item in the selection edit menu and the focused text fragment's accessibility actions.
+public struct TextSelectionAction: Identifiable, Sendable {
+  public let id: String
+  public let title: String
+  public let systemImage: String?
+  public let clearsSelection: Bool
+  let handler: @MainActor @Sendable (Range<Int>) -> Void
+
+  /// Creates a selection action.
+  ///
+  /// - Parameters:
+  ///   - id: A stable identifier.
+  ///   - title: The menu title.
+  ///   - systemImage: An optional SF Symbol name.
+  ///   - clearsSelection: Clears the current text selection before the action runs.
+  ///   - handler: Receives the UTF-16 range of the selection, or the focused text fragment
+  ///     when invoked as an accessibility action.
+  public init(
+    id: String,
+    title: String,
+    systemImage: String? = nil,
+    clearsSelection: Bool = false,
+    handler: @escaping @MainActor @Sendable (Range<Int>) -> Void
+  ) {
+    self.id = id
+    self.title = title
+    self.systemImage = systemImage
+    self.clearsSelection = clearsSelection
+    self.handler = handler
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var textTapAction: TextTapAction? = nil
+  @Entry var textSelectionActions: [TextSelectionAction] = []
+}
+
+extension TextualNamespace where Base: View {
+  /// Draws the decorations of a model behind the text of the structured text in this view.
+  ///
+  /// Pass `nil` to draw no decorations. Without a model, fragments do no decoration work.
+  @MainActor public func textDecorations(_ model: TextDecorationModel?) -> some View {
+    base.environment(\.textDecorationModel, model)
+  }
+
+  /// Calls an action when the user taps text.
+  ///
+  /// Links keep their own action. A tap while text is selected clears the selection and does
+  /// not call the action. Taps outside text do not call the action.
+  @MainActor public func onTextTap(
+    perform action: @escaping @MainActor @Sendable (TextTap) -> Void
+  ) -> some View {
+    base.environment(\.textTapAction, TextTapAction(action))
+  }
+
+  /// Adds actions to the edit menu of a text selection.
+  ///
+  /// The actions appear before the system actions, such as Copy. Each action receives the
+  /// UTF-16 source range of the selection. The focused fragment also exposes the actions
+  /// to accessibility services, using that fragment's source range.
+  @MainActor public func textSelectionActions(_ actions: [TextSelectionAction]) -> some View {
+    base.environment(\.textSelectionActions, actions)
+  }
+
+  /// Makes all structured text in this view share one selection.
+  ///
+  /// Use this modifier on a container of section views. A new selection in one section clears
+  /// the selection in the others, and a tap in any section first clears an existing selection.
+  @MainActor public func sharedTextSelection() -> some View {
+    base.modifier(SharedTextSelection())
+  }
+}

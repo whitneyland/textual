@@ -83,6 +83,33 @@
     func layoutIndex(of layout: Text.Layout) -> Int? {
       layoutCollection.index(of: layout)
     }
+
+    /// Clears the selection in this model and in the other models of its coordinator.
+    /// Returns `true` when a selection existed.
+    func clearSelectionInGroup() -> Bool {
+      if let coordinator {
+        return coordinator.clearSelection()
+      }
+      guard selectedRange != nil else {
+        return false
+      }
+      selectedRange = nil
+      return true
+    }
+
+    /// The source range of the text at a point, or `nil` when the point is not on text.
+    func sourceRange(at point: CGPoint) -> Range<Int>? {
+      layoutCollection.sourceRange(at: point)
+    }
+
+    func textTapSourceRange(at point: CGPoint) -> Range<Int>? {
+      layoutCollection.sourceRange(at: point, excludingObjects: true)
+    }
+
+    /// The source range of a selection range.
+    func sourceRange(for range: TextRange) -> Range<Int>? {
+      layoutCollection.sourceRange(for: range)
+    }
   }
 
   extension TextSelectionModel {
@@ -111,7 +138,13 @@
     }
 
     func offset(from: TextPosition, to: TextPosition) -> Int {
-      layoutCollection.characterIndex(at: to) - layoutCollection.characterIndex(at: from)
+      guard
+        let fromIndex = layoutCollection.characterIndex(at: from),
+        let toIndex = layoutCollection.characterIndex(at: to)
+      else {
+        return 0
+      }
+      return toIndex - fromIndex
     }
 
     func firstRect(for range: TextRange) -> CGRect {
@@ -135,7 +168,9 @@
     }
 
     func closestPosition(to point: CGPoint, within range: TextRange) -> TextPosition? {
-      guard let position = closestPosition(to: point) else { return nil }
+      guard layoutCollection.contains(range),
+        let position = closestPosition(to: point)
+      else { return nil }
       if position <= range.start { return range.start }
       if position >= range.end { return range.end }
       return position
