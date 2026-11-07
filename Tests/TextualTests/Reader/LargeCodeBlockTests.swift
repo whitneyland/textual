@@ -5,6 +5,7 @@
   import Testing
   @testable import Textual
 
+  @Suite(.closesRenderedWindows)
   @MainActor
   struct LargeCodeBlockTests {
     @Test func sectionsKeepCodeCharactersAndPositions() throws {

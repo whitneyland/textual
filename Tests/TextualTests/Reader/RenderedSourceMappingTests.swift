@@ -8,6 +8,7 @@
   // Renders parsed content through the production `StructuredText` path, then checks the source
   // maps against the resolved `Text.Layout` values.
 
+  @Suite(.closesRenderedWindows)
   @MainActor
   struct RenderedSourceMappingTests {
     static let markdown = """
@@ -293,13 +294,12 @@
 
     static func captureCollection(_ view: some View) async throws -> any TextLayoutCollection {
       let box = Box()
-      let host = try await host(
+      _ = try await host(
         view.overlayTextLayoutCollection { collection in
           box.collection = collection
           return Color.clear
         }
       )
-      defer { _ = host }
       return try #require(box.collection)
     }
 
@@ -308,7 +308,11 @@
       let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 3000))
       window.rootViewController = controller
       window.makeKeyAndVisible()
-      objc_setAssociatedObject(controller, &windowKey, window, .OBJC_ASSOCIATION_RETAIN)
+      // The window owns the controller. The test's registry owns the window until the test ends.
+      let registry = try #require(
+        RenderedWindowScope.registry, "Add the .closesRenderedWindows trait to the suite."
+      )
+      registry.windows.append(window)
       try await settle(controller)
       return controller
     }
@@ -321,7 +325,48 @@
         try await Task.sleep(for: .milliseconds(40))
       }
     }
+  }
 
-    nonisolated(unsafe) private static var windowKey: UInt8 = 0
+  /// Keeps the windows that one test makes, and closes them when the test ends. A window that
+  /// stays visible keeps its SwiftUI content in layout for the remainder of the test process.
+  @MainActor
+  final class RenderedWindows: Sendable {
+    var windows: [UIWindow] = []
+
+    nonisolated init() {}
+
+    func close() {
+      for window in windows {
+        window.isHidden = true
+        window.rootViewController = nil
+      }
+      windows = []
+    }
+  }
+
+  enum RenderedWindowScope {
+    @TaskLocal static var registry: RenderedWindows?
+  }
+
+  struct ClosesRenderedWindows: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func provideScope(
+      for test: Test, testCase: Test.Case?,
+      performing function: @Sendable () async throws -> Void
+    ) async throws {
+      let registry = RenderedWindows()
+      do {
+        try await RenderedWindowScope.$registry.withValue(registry) { try await function() }
+      } catch {
+        await registry.close()
+        throw error
+      }
+      await registry.close()
+    }
+  }
+
+  extension Trait where Self == ClosesRenderedWindows {
+    static var closesRenderedWindows: Self { Self() }
   }
 #endif

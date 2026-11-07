@@ -4,6 +4,7 @@ import Testing
 import UIKit
 @testable import Textual
 
+@Suite(.closesRenderedWindows)
 @MainActor
 struct SharedOverflowRegressionTests {
   @Test func delayedFollowerGeometryCannotReplaceTheSharedTarget() async throws {

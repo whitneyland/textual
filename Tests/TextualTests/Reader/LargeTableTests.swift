@@ -106,6 +106,7 @@ extension PresentationIntent.Kind {
 }
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
+  @Suite(.closesRenderedWindows)
   @MainActor
   struct RenderedLargeTableTests {
     @Test func largeTableFitsTheWidthAndMapsTheLastWord() async throws {
