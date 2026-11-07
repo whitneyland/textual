@@ -40,9 +40,11 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   }
 
   var body: some View {
-    let sourceMap = self.sourceMap
+    // Lazy scroll targets need their actual text size on the first layout pass.
+    let builder = textBuilder ?? TextBuilder(content, environment: textEnvironment)
+    let sourceMap = sourceMap(builder: builder)
 
-    text
+    builder.text
       .customAttribute(TextFragmentAttribute(sourceMap: sourceMap))
       .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
         guard let size, let textBuilder else { return }
@@ -64,17 +66,13 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       }
   }
 
-  private var text: Text {
-    textBuilder?.text ?? Text(verbatim: "")
-  }
-
-  private var sourceMap: TextSourceMap? {
-    guard let source, let textBuilder else {
+  private func sourceMap(builder: TextBuilder) -> TextSourceMap? {
+    guard let source else {
       return nil
     }
 
     let fragmentSource = source.offset(by: sourceOffset)
-    let runLengths = textBuilder.runLengths
+    let runLengths = builder.runLengths
     let layoutLength = runLengths.reduce(0) { $0 + $1.layoutLength }
 
     guard !fragmentSource.isOpaque else {

@@ -182,6 +182,30 @@
       #expect(movedFrames != frames)
     }
 
+    @MainActor final class SizeHistory {
+      var values: [CGSize] = []
+    }
+
+    @Test func parsedParagraphHasItsFullHeightOnFirstLayout() async throws {
+      let markdown = (0..<200).map { "word\($0)" }.joined(separator: " ")
+      let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+      let sizes = SizeHistory()
+      let host = try await RenderedLayouts.host(
+        StructuredText(parsed: document)
+          .font(.body)
+          .frame(width: 375, alignment: .leading)
+          .onGeometryChange(for: CGSize.self, of: { $0.size }) { sizes.values.append($0) }
+      )
+      defer { _ = host }
+      let first = try #require(sizes.values.first)
+      let final = try #require(sizes.values.last)
+      #expect(final.height > 200)
+      #expect(
+        abs(first.height - final.height) < 1,
+        "A lazy scroll target must not start with placeholder height: \(sizes.values)"
+      )
+    }
+
     @Test func equalLengthChangedCharactersUseAnOpaqueMap() async throws {
       let original = AttributedString("first")
       let layouts = try await RenderedLayouts.capture(
