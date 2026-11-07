@@ -5,6 +5,21 @@ import Testing
 
 @MainActor
 struct TextDecorationModelTests {
+  @Test func aLoadedFragmentCanWaitForNewGeometryWithoutAnotherLoadRequest() {
+    let model = TextDecorationModel()
+    let bucket = TextDecorationBucket()
+    model.register(bucket, sourceRange: 10..<20)
+    #expect(model.hasLoadedFragment(at: 10))
+    #expect(model.hasLoadedFragment(at: 19))
+    #expect(!model.hasLoadedFragment(at: 9))
+    #expect(!model.hasLoadedFragment(at: 20))
+    model.decorations = [.init(id: "word", range: 12..<14, style: .fill(.yellow), reportsFrames: true)]
+    #expect(model.frames.isEmpty)
+    #expect(model.hasLoadedFragment(at: 12))
+    model.unregister(bucket)
+    #expect(!model.hasLoadedFragment(at: 12))
+  }
+
   @Test func decorationsGoOnlyToOverlappingFragments() {
     let model = TextDecorationModel()
     let first = TextDecorationBucket()

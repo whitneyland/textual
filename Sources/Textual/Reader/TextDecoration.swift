@@ -75,6 +75,12 @@ public final class TextDecorationModel {
     buckets.count
   }
 
+  /// Returns whether a fragment for the source offset is loaded, even while its
+  /// new decoration geometry is still being resolved.
+  public func hasLoadedFragment(at sourceOffset: Int) -> Bool {
+    buckets.values.contains { $0.sourceRange.contains(sourceOffset) }
+  }
+
   /// Called after a native decoration layer receives its new sublayers.
   /// The time is host monotonic seconds. This does not report screen presentation.
   @ObservationIgnored public var didUpdateLayer: (([TextDecoration], Double) -> Void)?
