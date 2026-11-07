@@ -22,14 +22,18 @@ enum LargeCodeBlockAttribute: AttributedStringKey {
 @MainActor
 final class CodeBlockScrollCoordinator {
   private let scrolling = LargeTableScrollCoordinator()
-  private var scopes: [Int: UUID] = [:]
+  private var scopes: Set<UUID> = []
 
   func state(for layout: LargeCodeBlockLayout) -> LargeTableScrollState {
-    scopes[layout.identity] = layout.scope
+    scopes.insert(layout.scope)
     return scrolling.state(for: layout.identity)
   }
 
-  var tokenScopes: Set<UUID> { Set(scopes.values) }
+  func takeTokenScopes() -> Set<UUID> {
+    let result = scopes
+    scopes.removeAll(keepingCapacity: false)
+    return result
+  }
 }
 
 extension EnvironmentValues {
@@ -42,7 +46,7 @@ private struct SharedCodeBlockScrolling: ViewModifier {
   func body(content: Content) -> some View {
     content.environment(\.codeBlockScrollCoordinator, coordinator)
       .onDisappear {
-        let scopes = coordinator.tokenScopes
+        let scopes = coordinator.takeTokenScopes()
         guard !scopes.isEmpty else { return }
         Task { await CodeTokenizer.shared?.clearCache(scopes: scopes) }
       }

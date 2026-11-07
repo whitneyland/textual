@@ -1,5 +1,6 @@
 #if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
   import Foundation
+  import Observation
   import SwiftUI
   import Testing
   @testable import Textual
@@ -53,6 +54,46 @@
                   == source.substring(with: NSRange(segment.source)))
         }
       }
+    }
+
+    @MainActor final class TokenChange {
+      var changed = false
+    }
+
+    @Test func reappearingCodeKeepsCompletedTokens() async {
+      let text = AttributedString("let value = 7")
+      let content = text[text.startIndex..<text.endIndex]
+      let model = HighlightedTextFragment.Model()
+      await model.tokenize(content: content, languageHint: "swift")
+      #expect(model.tokens.contains { $0.type.rawValue == "keyword" })
+      let signal = TokenChange()
+      withObservationTracking {
+        _ = model.tokens
+      } onChange: {
+        Task { @MainActor in signal.changed = true }
+      }
+      await model.tokenize(content: content, languageHint: "swift")
+      await Task.yield()
+      #expect(!signal.changed)
+    }
+
+    @Test func closingContainerIncludesEveryReusedBlockScope() {
+      let coordinator = CodeBlockScrollCoordinator()
+      let first = LargeCodeBlockLayout(source: "let x = 1", identity: 7, scope: UUID(), range: 0..<9)
+      let second = LargeCodeBlockLayout(source: "let x = 1", identity: 7, scope: UUID(), range: 0..<9)
+      _ = coordinator.state(for: first)
+      _ = coordinator.state(for: second)
+      _ = coordinator.state(for: first)
+      #expect(coordinator.takeTokenScopes() == Set([first.scope, second.scope]))
+      #expect(coordinator.takeTokenScopes().isEmpty)
+    }
+
+    @Test func canceledTokenRequestsDoNotPopulateCaches() async throws {
+      let tokenizer = try #require(CodeTokenizer.shared)
+      let task = Task { await tokenizer.tokenize(code: "let value = 7", language: "swift", scope: UUID()) }
+      task.cancel()
+      let result = await task.value
+      #expect(result.isEmpty)
     }
 
     @Test func mathCodeBlockStaysWhole() throws {

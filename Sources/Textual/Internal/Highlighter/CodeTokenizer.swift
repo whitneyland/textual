@@ -52,6 +52,7 @@ struct CodeToken: Hashable, Sendable {
 
     func tokenize(code: String, language: String, range: Range<Int>? = nil,
                   scope: UUID? = nil) -> [CodeToken] {
+      guard !Task.isCancelled else { return [] }
       if let scope, let cached, cached.scope == scope, cached.language == language {
         return cached.tokens.inUTF16Range(range)
       }
@@ -62,26 +63,29 @@ struct CodeToken: Hashable, Sendable {
 
     func clearCache(scopes: Set<UUID>) {
       if let cached, scopes.contains(cached.scope) { self.cached = nil }
+      JSGarbageCollect(context.jsGlobalContextRef)
     }
 
     private func uncachedTokens(code: String, language: String) -> [CodeToken] {
-      guard
-        let tokenizeCode = context.objectForKeyedSubscript("tokenizeCode"),
-        let result = tokenizeCode.call(withArguments: [code, language]),
-        let array = result.toArray() as? [[String: String]]
-      else {
-        logger.error("Tokenization failed.")
-        return [CodeToken(content: code, type: .plain)]
-      }
-
-      return array.compactMap { token in
+      autoreleasepool {
         guard
-          let content = token["content"],
-          let type = token["type"]
+          let tokenizeCode = context.objectForKeyedSubscript("tokenizeCode"),
+          let result = tokenizeCode.call(withArguments: [code, language]),
+          let array = result.toArray() as? [[String: String]]
         else {
-          return nil
+          logger.error("Tokenization failed.")
+          return [CodeToken(content: code, type: .plain)]
         }
-        return CodeToken(content: content, type: .init(rawValue: type))
+
+        return array.compactMap { token in
+          guard
+            let content = token["content"],
+            let type = token["type"]
+          else {
+            return nil
+          }
+          return CodeToken(content: content, type: .init(rawValue: type))
+        }
       }
     }
   }
