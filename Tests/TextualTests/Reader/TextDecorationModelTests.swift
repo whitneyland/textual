@@ -20,6 +20,51 @@ struct TextDecorationModelTests {
     #expect(!model.hasLoadedFragment(at: 12))
   }
 
+  @Test func nativeSnapshotsKeepOtherLayersUntilTheyAreCleared() {
+    final class Token {}
+    let model = TextDecorationModel()
+    let first = Token(), second = Token()
+    let firstBucket = TextDecorationBucket(), secondBucket = TextDecorationBucket()
+    model.register(firstBucket, sourceRange: 0..<5)
+    model.register(secondBucket, sourceRange: 10..<15)
+    let a = TextDecoration(id: "a", range: 0..<4, style: .fill(.yellow))
+    let b = TextDecoration(id: "b", range: 10..<14, style: .fill(.yellow))
+    var receipts: [[TextDecoration]] = []
+    model.didUpdateLayer = { decorations, _ in receipts.append(decorations) }
+    model.reportNativeLayer(ObjectIdentifier(first), bucket: firstBucket, decorations: [a], at: 1)
+    model.reportNativeLayer(ObjectIdentifier(second), bucket: secondBucket, decorations: [b], at: 2)
+    #expect(Set(model.appliedNativeDecorations.map(\.id)) == ["a", "b"])
+    model.reportNativeLayer(ObjectIdentifier(first), bucket: firstBucket, decorations: [], at: 3)
+    #expect(model.appliedNativeDecorations == [b])
+    model.removeNativeLayer(ObjectIdentifier(second), at: 4)
+    #expect(model.appliedNativeDecorations.isEmpty)
+    #expect(receipts.count == 4)
+  }
+
+  @Test func pendingDecorationsDoNotChangeTheAppliedNativeSnapshot() {
+    final class Token {}
+    let model = TextDecorationModel(), token = Token()
+    let bucket = TextDecorationBucket()
+    model.register(bucket, sourceRange: 0..<20)
+    let old = TextDecoration(id: "word", range: 0..<4, style: .fill(.yellow))
+    model.reportNativeLayer(ObjectIdentifier(token), bucket: bucket, decorations: [old], at: 1)
+    model.decorations = [.init(id: "word", range: 10..<14, style: .fill(.yellow))]
+    #expect(model.appliedNativeDecorations == [old])
+  }
+
+  @Test func retiredFragmentsCannotLeaveNativeFillsInTheSnapshot() {
+    final class Token {}
+    let model = TextDecorationModel(), token = Token()
+    let bucket = TextDecorationBucket()
+    model.register(bucket, sourceRange: 0..<10)
+    let word = TextDecoration(id: "word", range: 0..<4, style: .fill(.yellow))
+    model.reportNativeLayer(ObjectIdentifier(token), bucket: bucket, decorations: [word], at: 1)
+    model.unregister(bucket)
+    #expect(model.appliedNativeDecorations.isEmpty)
+    model.reportNativeLayer(ObjectIdentifier(token), bucket: bucket, decorations: [word], at: 2)
+    #expect(model.appliedNativeDecorations.isEmpty)
+  }
+
   @Test func decorationsGoOnlyToOverlappingFragments() {
     let model = TextDecorationModel()
     let first = TextDecorationBucket()

@@ -1,4 +1,5 @@
 import SwiftUI
+import QuartzCore
 
 /// A visual decoration for a range of source text, such as a speech highlight.
 ///
@@ -81,7 +82,7 @@ public final class TextDecorationModel {
     buckets.values.contains { $0.sourceRange.contains(sourceOffset) }
   }
 
-  /// Called after a native decoration layer receives its new sublayers.
+  /// Reports the combined applied decorations after a native layer update.
   /// The time is host monotonic seconds. This does not report screen presentation.
   @ObservationIgnored public var didUpdateLayer: (([TextDecoration], Double) -> Void)?
 
@@ -91,6 +92,26 @@ public final class TextDecorationModel {
   #endif
 
   @ObservationIgnored let coordinateSpace: NamedCoordinateSpace?
+
+  @ObservationIgnored private var nativeLayers: [ObjectIdentifier: [TextDecoration]] = [:]
+  @ObservationIgnored private var nativeOwners: [ObjectIdentifier: ObjectIdentifier] = [:]
+
+  /// The state last applied to native layers, independent of pending model changes.
+  public var appliedNativeDecorations: [TextDecoration] { nativeLayers.values.flatMap { $0 } }
+
+  func reportNativeLayer(_ id: ObjectIdentifier, bucket: TextDecorationBucket, decorations: [TextDecoration], at time: Double) {
+    let owner = ObjectIdentifier(bucket)
+    guard buckets[owner] != nil else { return }
+    nativeOwners[id] = owner
+    nativeLayers[id] = decorations
+    didUpdateLayer?(appliedNativeDecorations, time)
+  }
+
+  func removeNativeLayer(_ id: ObjectIdentifier, at time: Double) {
+    guard nativeLayers.removeValue(forKey: id) != nil else { return }
+    nativeOwners[id] = nil
+    didUpdateLayer?(appliedNativeDecorations, time)
+  }
 
   @ObservationIgnored private var storage: [TextDecoration] = []
   @ObservationIgnored private var buckets: [ObjectIdentifier: TextDecorationBucket] = [:]
@@ -133,6 +154,9 @@ public final class TextDecorationModel {
   func unregister(_ bucket: TextDecorationBucket) {
     let id = ObjectIdentifier(bucket)
     buckets[id] = nil
+    let retired = nativeOwners.filter { $0.value == id }.map(\.key)
+    for layer in retired { nativeLayers[layer] = nil; nativeOwners[layer] = nil }
+    if !retired.isEmpty { didUpdateLayer?(appliedNativeDecorations, CACurrentMediaTime()) }
 
     if bucketFrames.removeValue(forKey: id) != nil {
       recomputeFrames()

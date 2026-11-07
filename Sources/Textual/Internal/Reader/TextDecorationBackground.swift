@@ -220,6 +220,7 @@ struct TextDecorationBackground: ViewModifier {
       }
 
       func stop() {
+        let previousModel = model
         generation += 1
         if bucket?.revealOwner == ObjectIdentifier(self) {
           bucket?.revealHorizontally = nil
@@ -231,6 +232,7 @@ struct TextDecorationBackground: ViewModifier {
         textLayout = nil
         geometryCache.clear()
         layer.sublayers = nil
+        previousModel?.removeNativeLayer(ObjectIdentifier(self), at: CACurrentMediaTime())
       }
 
       private func revealHorizontally(_ id: TextDecoration.ID) -> Bool {
@@ -317,7 +319,7 @@ struct TextDecorationBackground: ViewModifier {
           CATransaction.setDisableActions(true)
           layer.sublayers = layers
           CATransaction.commit()
-          model.didUpdateLayer?(decorations, CACurrentMediaTime())
+          model.reportNativeLayer(ObjectIdentifier(self), bucket: bucket, decorations: decorations, at: CACurrentMediaTime())
         }
         model.setFrames(frames, for: bucket, decorationSnapshot: decorations)
       }
