@@ -7,7 +7,7 @@ import Foundation
 ///
 /// This parser can process its output to expand custom emoji and math expressions into
 /// inline attachments.
-public struct AttributedStringMarkdownParser: MarkupParser {
+public nonisolated struct AttributedStringMarkdownParser: MarkupParser {
   private let baseURL: URL?
   private let options: AttributedString.MarkdownParsingOptions
   private let processor: PatternProcessor
@@ -36,7 +36,7 @@ public struct AttributedStringMarkdownParser: MarkupParser {
 
 extension MarkupParser where Self == AttributedStringMarkdownParser {
   /// Creates a Markdown parser configured for inline-only syntax.
-  public static func inlineMarkdown(
+  public nonisolated static func inlineMarkdown(
     baseURL: URL? = nil,
     syntaxExtensions: [AttributedStringMarkdownParser.SyntaxExtension] = []
   ) -> Self {
@@ -48,7 +48,7 @@ extension MarkupParser where Self == AttributedStringMarkdownParser {
   }
 
   /// Creates a Markdown parser configured for full-document syntax.
-  public static func markdown(
+  public nonisolated static func markdown(
     baseURL: URL? = nil,
     syntaxExtensions: [AttributedStringMarkdownParser.SyntaxExtension] = []
   ) -> Self {
