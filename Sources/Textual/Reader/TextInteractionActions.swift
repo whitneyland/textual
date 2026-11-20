@@ -64,7 +64,27 @@ public struct TextSelectionAction: Identifiable, Sendable {
   }
 }
 
+/// A one-time VoiceOver focus request in document UTF-16 coordinates.
+@MainActor @Observable public final class TextAccessibilityFocus {
+  struct Request: Equatable {
+    let id = UUID()
+    let offset: Int
+  }
+
+  var request: Request?
+  public init() {}
+
+  public func focus(at offset: Int) {
+    request = Request(offset: offset)
+  }
+
+  public func cancel() {
+    request = nil
+  }
+}
+
 extension EnvironmentValues {
+  @Entry var textAccessibilityFocus: TextAccessibilityFocus? = nil
   @Entry var textTapAction: TextTapAction? = nil
   @Entry var textSelectionActions: [TextSelectionAction] = []
 }
@@ -75,6 +95,11 @@ extension TextualNamespace where Base: View {
   /// Pass `nil` to draw no decorations. Without a model, fragments do no decoration work.
   @MainActor public func textDecorations(_ model: TextDecorationModel?) -> some View {
     base.environment(\.textDecorationModel, model)
+  }
+
+  /// Directs VoiceOver to the text fragment that contains a requested source offset.
+  @MainActor public func accessibilityFocus(_ model: TextAccessibilityFocus?) -> some View {
+    base.environment(\.textAccessibilityFocus, model)
   }
 
   /// Calls an action when the user taps text.

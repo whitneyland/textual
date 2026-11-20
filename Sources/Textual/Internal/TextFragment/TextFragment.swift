@@ -57,6 +57,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       .modifier(TextDecorationBackground(sourceMap: sourceMap))
       .modifier(AttachmentOverlay(attachments: content.attachments()))
       .modifier(TextLinkInteraction())
+      .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
       .accessibilityActions {
         if let range = sourceMap?.sourceRange, !range.isEmpty {
           ForEach(selectionActions) { action in
@@ -89,6 +90,29 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
     }
 
     return TextSourceMap(sourceStart: fragmentSource.range.lowerBound, runs: runLengths)
+  }
+}
+
+private struct FragmentAccessibilityFocus: ViewModifier {
+  @Environment(\.textAccessibilityFocus) private var focus
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+  @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
+  @State private var visible = false
+  let range: Range<Int>?
+
+  func body(content: Content) -> some View {
+    if voiceOverEnabled, let focus, let range {
+      content
+        .accessibilityFocused($isFocused)
+        .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+        .onChange(of: visible ? focus.request : nil, initial: true) { _, request in
+          guard let request, range.contains(request.offset) else { return }
+          isFocused = true
+          focus.cancel()
+        }
+    } else {
+      content
+    }
   }
 }
 
