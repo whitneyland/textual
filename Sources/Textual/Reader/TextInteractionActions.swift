@@ -18,8 +18,8 @@ public struct TextTap: Hashable, Sendable {
 
 /// An action that responds to a single tap on text.
 ///
-/// Textual calls the action only when the tap hits text, is not on a link, and no text is
-/// selected. A tap while text is selected clears the selection and does not call the action.
+/// Textual calls the action for a tap on text or a standalone attachment. Links handle their
+/// own taps. A tap while text is selected clears the selection without calling the action.
 public struct TextTapAction: Sendable {
   let handler: @MainActor @Sendable (TextTap) -> Void
 
@@ -102,7 +102,7 @@ extension TextualNamespace where Base: View {
     base.environment(\.textAccessibilityFocus, model)
   }
 
-  /// Calls an action when the user taps text.
+  /// Calls an action when the user taps text or a standalone attachment.
   ///
   /// Links keep their own action. A tap while text is selected clears the selection and does
   /// not call the action. Taps outside text do not call the action.

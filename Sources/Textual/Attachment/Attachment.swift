@@ -15,7 +15,7 @@ public enum AttachmentSelectionStyle: Sendable {
   case object
 }
 
-/// Provides a view that can be embedded inline in attributed text.
+/// Provides a view that can be embedded in attributed text.
 ///
 /// Attachments are resolved from markup and rendered inline by Textual. Use attachments to
 /// display images, custom emoji, or other inline views that should participate in text layout.
@@ -29,6 +29,12 @@ public protocol Attachment: Sendable, Hashable, CustomStringConvertible {
 
   /// The view to render for this attachment.
   @ViewBuilder @MainActor var body: Body { get }
+
+  /// A view to render when a top-level paragraph contains this attachment and optional whitespace.
+  ///
+  /// The standalone view participates in the paragraph's layout and supplies its accessibility
+  /// label. The default is `nil`, which uses the inline ``body`` in every context.
+  @MainActor var standaloneBody: AnyView? { get }
 
   /// Returns a baseline offset for the attachment.
   ///
@@ -46,6 +52,8 @@ public protocol Attachment: Sendable, Hashable, CustomStringConvertible {
 }
 
 extension Attachment {
+  @MainActor public var standaloneBody: AnyView? { nil }
+
   public var selectionStyle: AttachmentSelectionStyle {
     .object
   }
@@ -92,6 +100,8 @@ public struct AnyAttachment: Attachment {
   public var selectionStyle: AttachmentSelectionStyle {
     base.selectionStyle
   }
+
+  @MainActor public var standaloneBody: AnyView? { base.standaloneBody }
 
   public var body: AnyView {
     AnyView(base.body)

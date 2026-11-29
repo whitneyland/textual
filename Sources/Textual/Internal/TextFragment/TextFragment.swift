@@ -93,7 +93,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   }
 }
 
-private struct FragmentAccessibilityFocus: ViewModifier {
+struct FragmentAccessibilityFocus: ViewModifier {
   @Environment(\.textAccessibilityFocus) private var focus
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
