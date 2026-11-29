@@ -55,6 +55,8 @@
 #endif
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
+  import UIKit
+
   @Suite(.closesRenderedWindows)
   @MainActor
   struct RenderedStandaloneAttachmentTests {
@@ -149,6 +151,60 @@
       #expect(original.frames.isEmpty)
       #expect(replacement.registeredFragmentCount == 1)
       #expect(replacement.frames[decoration.id]?.first?.size == CGSize(width: 140, height: 80))
+    }
+
+    @Test func drawingTargetsKeepTextAndAttachmentFrames() async throws {
+      let document = try Self.document("""
+        Before.
+
+        ![Wide map](https://example.com/map.png)
+        """)
+      let owner = DecorationOwner()
+      owner.model = TextDecorationModel()
+      let range = 41..<56
+      let text = TextDecoration(id: "text", range: range, style: .fill(.yellow), reportsFrames: true, target: .text)
+      let figure = TextDecoration(id: "figure", range: range, style: .fill(.yellow.opacity(0.16)),
+                                  reportsFrames: true, target: .standaloneAttachment)
+      owner.model.decorations = [text]
+
+      let host = try await RenderedLayouts.host(DecoratedView(document: document, owner: owner))
+      let attachmentSize = CGSize(width: 140, height: 80)
+      let attachment = try #require(owner.model.frames[text.id]?.first { $0.size == attachmentSize })
+      let center = host.view.convert(CGPoint(x: attachment.midX, y: attachment.midY), from: nil)
+      let plainRed = try redComponent(at: center, in: host.view)
+
+      owner.model.decorations = [text, figure]
+      try await RenderedLayouts.settle(host)
+
+      for id in [text.id, figure.id] {
+        let frames = try #require(owner.model.frames[id])
+        #expect(frames.count == 2)
+        #expect(frames.contains { $0.size == attachmentSize })
+      }
+      #expect(owner.model.appliedNativeDecorations.map(\.id) == [text.id])
+
+      let tintedRed = try redComponent(at: center, in: host.view)
+      #expect(tintedRed > plainRed + 8)
+      #expect(tintedRed < 180)
+    }
+
+    private func redComponent(at point: CGPoint, in view: UIView) throws -> Int {
+      let size = CGSize(width: 1, height: 1)
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.preferredRange = .standard
+      let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+        context.cgContext.translateBy(x: 0.5 - point.x, y: 0.5 - point.y)
+        view.layer.render(in: context.cgContext)
+      }
+      let source = try #require(image.cgImage)
+      let bitmap = try #require(CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+      ))
+      bitmap.draw(source, in: CGRect(origin: .zero, size: size))
+      return Int(try #require(bitmap.data).load(as: UInt8.self))
     }
 
     private static func document(_ markdown: String) throws -> AttributedString {
