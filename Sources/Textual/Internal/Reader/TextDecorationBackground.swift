@@ -110,7 +110,7 @@ struct TextDecorationBackground: ViewModifier {
 
       ZStack(alignment: .topLeading) {
         ForEach(resolved, id: \.decoration.id) { item in
-          if item.isVisible {
+          if item.decoration.target != .standaloneAttachment, item.isVisible {
             ForEach(item.rects.indices, id: \.self) { index in
               item.view(for: item.rects[index])
             }
@@ -297,6 +297,7 @@ struct TextDecorationBackground: ViewModifier {
               $0.offsetBy(dx: frameOrigin.x, dy: frameOrigin.y)
             }
           }
+          guard decoration.target != .standaloneAttachment else { continue }
           for (fragmentIndex, rect) in rects.enumerated() {
             let shape = CALayer()
             let color: Color
@@ -329,7 +330,10 @@ struct TextDecorationBackground: ViewModifier {
           CATransaction.setDisableActions(true)
           layer.sublayers = layers
           CATransaction.commit()
-          model.reportNativeLayer(ObjectIdentifier(self), bucket: bucket, decorations: decorations, at: CACurrentMediaTime())
+          model.reportNativeLayer(
+            ObjectIdentifier(self), bucket: bucket,
+            decorations: decorations.filter { $0.target != .standaloneAttachment }, at: CACurrentMediaTime()
+          )
         }
         model.setFrames(frames, for: bucket, decorationSnapshot: decorations)
       }

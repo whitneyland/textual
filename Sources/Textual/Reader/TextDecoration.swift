@@ -3,8 +3,8 @@ import QuartzCore
 
 /// A visual decoration for a range of source text, such as a speech highlight.
 ///
-/// Decorations do not change the text or its layout. Textual draws them behind the text from
-/// the resolved layout geometry.
+/// Decorations do not change the content or its layout. Textual draws them using the resolved
+/// layout geometry.
 ///
 /// The range is in source offsets: UTF-16 offsets into the content of a ``StructuredText``,
 /// plus its source offset. An empty range draws nothing.
@@ -19,6 +19,16 @@ public struct TextDecoration: Identifiable, Hashable, Sendable {
     case caret(Color, width: CGFloat = 3)
   }
 
+  /// The fragments that draw a decoration.
+  public enum Target: Hashable, Sendable {
+    /// Draws in text fragments and over standalone attachments.
+    case all
+    /// Draws only in text fragments, including inline attachments.
+    case text
+    /// Draws only over standalone attachments.
+    case standaloneAttachment
+  }
+
   /// The identifier. Use a stable value for a decoration that moves, such as `"word"`.
   public var id: String
 
@@ -28,17 +38,23 @@ public struct TextDecoration: Identifiable, Hashable, Sendable {
   /// The appearance.
   public var style: Style
 
+  /// The fragments that draw this decoration. Frame reporting still uses every matching fragment.
+  public var target: Target
+
   /// When `true`, ``TextDecorationModel/frames`` reports the frames of this decoration.
   ///
   /// Report only the decorations that a host needs, for example to scroll the active sentence
   /// into view. Each report updates the model observers.
   public var reportsFrames: Bool
 
-  public init(id: String, range: Range<Int>, style: Style, reportsFrames: Bool = false) {
+  public init(
+    id: String, range: Range<Int>, style: Style, reportsFrames: Bool = false, target: Target = .all
+  ) {
     self.id = id
     self.range = range
     self.style = style
     self.reportsFrames = reportsFrames
+    self.target = target
   }
 }
 

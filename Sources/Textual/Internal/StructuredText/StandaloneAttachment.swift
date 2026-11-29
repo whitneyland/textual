@@ -111,7 +111,7 @@ struct StandaloneAttachment: View {
                             frame: frame, decorations: decorations)
 
         ZStack(alignment: .topLeading) {
-          ForEach(decorations) { decoration in
+          ForEach(decorations.filter { $0.target != .text }) { decoration in
             let resolved = ResolvedDecoration(decoration: decoration, rects: [bounds])
             if resolved.isVisible {
               resolved.view(for: bounds)
