@@ -16,7 +16,7 @@ extension StructuredText {
       BlockVStack {
         ForEach(runs.indices, id: \.self) { index in
           let run = runs[index]
-          Block(intent: run.intent, content: content[run.range])
+          Block(intent: run.intent, content: content[run.range], isTopLevel: parent == nil)
         }
       }
     }
@@ -28,9 +28,12 @@ extension StructuredText {
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
 
-    init(intent: PresentationIntent.IntentType?, content: AttributedSubstring) {
+    private let isTopLevel: Bool
+
+    init(intent: PresentationIntent.IntentType?, content: AttributedSubstring, isTopLevel: Bool) {
       self.intent = intent
       self.content = content
+      self.isTopLevel = isTopLevel
     }
 
     var body: some View {
@@ -38,7 +41,7 @@ extension StructuredText {
       case .paragraph where content.isMathBlock:
         MathBlock(content)
       case .paragraph:
-        Paragraph(content)
+        Paragraph(content, allowsStandaloneAttachment: isTopLevel)
       case .header(let level):
         Heading(content, level: level)
       case .orderedList:

@@ -1,0 +1,148 @@
+import SwiftUI
+
+extension AttributedSubstring {
+  @MainActor var standaloneAttachment: StandaloneAttachment? {
+    // Inspect characters only in paragraphs that contain an opted-in attachment.
+    let attachmentRuns = runs.lazy.filter { $0.textual.attachment != nil }
+    guard let run = attachmentRuns.first, let attachment = run.textual.attachment,
+      let view = attachment.standaloneBody, attachmentRuns.dropFirst().isEmpty,
+      self[startIndex..<run.range.lowerBound].characters.allSatisfy(\.isWhitespace),
+      self[run.range.upperBound..<endIndex].characters.allSatisfy(\.isWhitespace)
+    else { return nil }
+
+    return StandaloneAttachment(content: self[run.range], attachment: attachment, view: view)
+  }
+}
+
+struct StandaloneAttachment: View {
+  let content: AttributedSubstring
+  let attachment: AnyAttachment
+  let view: AnyView
+
+  @Environment(\.layoutDirection) private var layoutDirection
+  @Environment(\.textualSourceOffset) private var sourceOffset
+  @Environment(\.textDecorationModel) private var decorationModel
+  @Environment(\.textTapAction) private var textTapAction
+  @Environment(\.textSelectionActions) private var selectionActions
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    @Environment(\.textSelection) private var textSelection
+  #endif
+
+  var body: some View {
+    let range = content.utf16RangeInBase.offset(by: sourceOffset)
+    interactiveView(sourceRange: range)
+      .accessibilityElement(children: .combine)
+      .modifier(FragmentAccessibilityFocus(range: range))
+      .accessibilityActions {
+        ForEach(selectionActions) { action in
+          Button(action.title) { action.handler(range) }
+        }
+      }
+    #if TEXTUAL_ENABLE_TEXT_SELECTION
+      .anchorPreference(key: StandaloneAttachmentBoundsKey.self, value: .bounds) {
+        .init(attachments: [
+          StandaloneAttachmentBounds(
+            bounds: $0,
+            attachment: attachment,
+            sourceRange: range,
+            url: content.link,
+            presentationIntent: content.presentationIntent,
+            layoutDirection: layoutDirection
+          )
+        ])
+      }
+      .overlay {
+        if let decorationModel {
+          StandaloneAttachmentDecoration(model: decorationModel, sourceRange: range)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+    #endif
+  }
+
+  @ViewBuilder private func interactiveView(sourceRange: Range<Int>) -> some View {
+    #if TEXTUAL_ENABLE_LINKS
+      if let url = content.link {
+        Link(destination: url) { view }
+          .buttonStyle(.plain)
+      } else if let textTapAction, !allowsSelection {
+        view
+          .contentShape(.rect)
+          .onTapGesture { textTapAction(TextTap(sourceRange: sourceRange)) }
+      } else {
+        view
+      }
+    #else
+      view
+    #endif
+  }
+
+  private var allowsSelection: Bool {
+    #if TEXTUAL_ENABLE_TEXT_SELECTION
+      textSelection.allowsSelection
+    #else
+      false
+    #endif
+  }
+}
+
+#if TEXTUAL_ENABLE_TEXT_SELECTION
+  private struct StandaloneAttachmentDecoration: View {
+    let model: TextDecorationModel
+    let sourceRange: Range<Int>
+
+    @State private var bucket = TextDecorationBucket()
+    @State private var registeredModel: TextDecorationModel?
+
+    private struct Update: Equatable {
+      let model: ObjectIdentifier
+      let sourceRange: Range<Int>
+      let frame: CGRect
+      let decorations: [TextDecoration]
+    }
+
+    var body: some View {
+      GeometryReader { geometry in
+        let bounds = CGRect(origin: .zero, size: geometry.size)
+        let frame = model.coordinateSpace.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)
+        let decorations = bucket.decorations
+        let update = Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
+                            frame: frame, decorations: decorations)
+
+        ZStack(alignment: .topLeading) {
+          ForEach(decorations) { decoration in
+            let resolved = ResolvedDecoration(decoration: decoration, rects: [bounds])
+            if resolved.isVisible {
+              resolved.view(for: bounds)
+            }
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: update, initial: true) {
+          if registeredModel !== model {
+            registeredModel?.unregister(bucket)
+            registeredModel = model
+            model.register(bucket, sourceRange: sourceRange)
+          } else if bucket.sourceRange != sourceRange {
+            model.register(bucket, sourceRange: sourceRange)
+          }
+          report(frame)
+        }
+        .onDisappear {
+          registeredModel?.unregister(bucket)
+          registeredModel = nil
+        }
+      }
+    }
+
+    private func report(_ frame: CGRect) {
+      let decorations = bucket.decorations
+      var frames: [TextDecoration.ID: [CGRect]] = [:]
+      for decoration in decorations where decoration.reportsFrames {
+        frames[decoration.id] = [frame]
+      }
+      model.setFrames(frames, for: bucket, decorationSnapshot: decorations)
+    }
+  }
+#endif

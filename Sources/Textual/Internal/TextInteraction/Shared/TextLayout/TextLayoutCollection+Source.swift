@@ -10,7 +10,8 @@
   // fragments, have no source positions.
 
   extension TextLayoutCollection {
-    /// The source range of the character at a point, or `nil` when the point is not on text.
+    /// The source range at a point, or `nil` when the point is outside the content.
+    /// When requested, inline objects are excluded. Standalone attachments remain tappable.
     func sourceRange(at point: CGPoint, excludingObjects: Bool = false) -> Range<Int>? {
       guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
         return nil
@@ -56,7 +57,8 @@
       for line in lines where line.typographicBounds.contains(localPoint) {
         for run in line.runs {
           for slice in run.slices where slice.typographicBounds.contains(localPoint) {
-            if excludingObjects, slice.characterRange.lowerBound < attributedString.length,
+            if excludingObjects, !(self is StandaloneAttachmentLayout),
+               slice.characterRange.lowerBound < attributedString.length,
                let attachment = attributedString.attribute(.textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment,
                case .object = attachment.selectionStyle { return nil }
             let sourceRange = sourceMap.sourceRange(forLayoutRange: slice.characterRange)

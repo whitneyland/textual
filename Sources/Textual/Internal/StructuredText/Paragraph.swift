@@ -6,8 +6,11 @@ extension StructuredText {
 
     private let content: AttributedSubstring
 
-    init(_ content: AttributedSubstring) {
+    private let allowsStandaloneAttachment: Bool
+
+    init(_ content: AttributedSubstring, allowsStandaloneAttachment: Bool = false) {
       self.content = content
+      self.allowsStandaloneAttachment = allowsStandaloneAttachment
     }
 
     var body: some View {
@@ -20,9 +23,13 @@ extension StructuredText {
       AnyView(resolvedStyle)
     }
 
-    private var label: some View {
-      WithInlineStyle(AttributedString(content)) {
-        TextFragment($0, source: .init(content))
+    @ViewBuilder private var label: some View {
+      if allowsStandaloneAttachment, let standalone = content.standaloneAttachment {
+        standalone
+      } else {
+        WithInlineStyle(AttributedString(content)) {
+          TextFragment($0, source: .init(content))
+        }
       }
     }
 

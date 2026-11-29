@@ -336,7 +336,7 @@ struct TextDecorationBackground: ViewModifier {
     }
   #endif
 
-  private struct ResolvedDecoration {
+  struct ResolvedDecoration {
     let decoration: TextDecoration
     let rects: [CGRect]
 

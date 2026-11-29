@@ -5,20 +5,26 @@
     private(set) lazy var layouts: [any TextLayout] = makeLayouts()
 
     private let base: Text.LayoutKey.Value
+    private let attachments: [StandaloneAttachmentLayout]
     private let geometry: GeometryProxy
 
-    init(base: Text.LayoutKey.Value, geometry: GeometryProxy) {
+    init(base: Text.LayoutKey.Value, attachments: [StandaloneAttachmentBounds] = [], geometry: GeometryProxy) {
       self.base = base
+      self.attachments = attachments.map { $0.resolve(in: geometry) }
+        .sorted { $0.sourceRange.lowerBound < $1.sourceRange.lowerBound }
       self.geometry = geometry
     }
 
     func isEqual(to other: any TextLayoutCollection) -> Bool {
-      base == (other as? LiveTextLayoutCollection)?.base
+      guard let other = other as? LiveTextLayoutCollection else { return false }
+      return base == other.base && attachments == other.attachments
     }
 
     func needsPositionReconciliation(with other: any TextLayoutCollection) -> Bool {
-      // Same layouts with different origins do not need position reconciliation
-      base.map(\.layout) != (other as? LiveTextLayoutCollection)?.base.map(\.layout)
+      guard let other = other as? LiveTextLayoutCollection else { return true }
+      // A change to frames alone keeps the order and positions of the selection elements.
+      return base.map(\.layout) != other.base.map(\.layout)
+        || attachments.map(\.sourceRange) != other.attachments.map(\.sourceRange)
     }
 
     func index(of layout: Text.Layout) -> Int? {
@@ -28,7 +34,7 @@
     }
 
     private func makeLayouts() -> [any TextLayout] {
-      base
+      let textLayouts = base
         // We are only interested in text fragments
         .filter(\.layout.isTextFragment)
         .map { anchoredLayout in
@@ -37,6 +43,24 @@
             geometry: geometry
           )
         }
+
+      guard !attachments.isEmpty else { return textLayouts }
+
+      var result: [any TextLayout] = []
+      var remainingAttachments = attachments[...]
+      for text in textLayouts {
+        if let sourceStart = text.sourceMap?.sourceRange.lowerBound {
+          while let attachment = remainingAttachments.first, attachment.sourceRange.lowerBound < sourceStart {
+            result.append(attachment)
+            remainingAttachments.removeFirst()
+          }
+        }
+        result.append(text)
+      }
+      for attachment in remainingAttachments {
+        result.append(attachment)
+      }
+      return result
     }
   }
 
