@@ -18,6 +18,19 @@ extension AttributeScopes {
       public static let name = "Textual.EmojiURL"
     }
 
+    /// Aligns a complete paragraph or heading within its text column.
+    public enum ParagraphAlignment: String, Codable, Sendable {
+      case left, center, right, start, end
+    }
+
+    /// Stores the alignment of a paragraph or heading on its first run.
+    public enum ParagraphAlignmentAttribute: AttributedStringKey {
+      public typealias Value = ParagraphAlignment
+      public static let name = "Textual.ParagraphAlignment"
+    }
+
+    public let paragraphAlignment: ParagraphAlignmentAttribute
+
     /// A property for accessing an attachment attribute.
     public let attachment: AttachmentAttribute
 
