@@ -36,10 +36,10 @@
       }
 
       let lowerBound = startMap.sourceOffset(
-        forLayoutOffset: localCharacterIndex(at: range.start)
+        forLayoutOffset: localLayoutCharacterIndex(at: range.start)
       )
       let upperBound = endMap.sourceOffset(
-        forLayoutOffset: localCharacterIndex(at: range.end),
+        forLayoutOffset: localLayoutCharacterIndex(at: range.end),
         upperBound: true
       )
 

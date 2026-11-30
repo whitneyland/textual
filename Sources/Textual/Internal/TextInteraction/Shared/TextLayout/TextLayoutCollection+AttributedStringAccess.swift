@@ -3,7 +3,7 @@
 
   extension TextLayoutCollection {
     var stringLength: Int {
-      layouts.map(\.attributedString.length).reduce(0, +)
+      layouts.map(\.selectableLength).reduce(0, +)
     }
 
     func attributedText(in range: TextRange, restoringSource: Bool = false) -> NSAttributedString {
@@ -17,14 +17,10 @@
         let fragment = layouts[layout]
         let attributedString = fragment.attributedString
 
-        let lowerBound = max(
-          layout == start ? localCharacterIndex(at: range.start) : 0,
-          fragment.sourceMap?.leadingUnmappedLayoutLength ?? 0
-        )
+        let lowerBound =
+          layout == start ? localLayoutCharacterIndex(at: range.start) : fragment.leadingLayoutOnlyLength
         let upperBound =
-          (layout == end)
-          ? localCharacterIndex(at: range.end)
-          : attributedString.length
+          layout == end ? localLayoutCharacterIndex(at: range.end) : attributedString.length
 
         if lowerBound < upperBound {
           let selection = lowerBound..<upperBound
@@ -43,13 +39,11 @@
     @available(visionOS, unavailable)
     func wordRange(containing characterIndex: Int) -> NSRange? {
       #if os(macOS)
-        guard
-          NSRange(location: 0, length: attributedString.length)
-            .contains(characterIndex)
-        else {
+        let string = selectableAttributedString
+        guard NSRange(location: 0, length: string.length).contains(characterIndex) else {
           return nil
         }
-        return attributedString.doubleClick(at: characterIndex)
+        return string.doubleClick(at: characterIndex)
       #else
         nil
       #endif

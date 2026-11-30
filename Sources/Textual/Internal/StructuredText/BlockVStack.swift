@@ -14,16 +14,22 @@ extension StructuredText {
     @Environment(\.multilineTextAlignment) private var textAlignment
 
     private let content: Content
+    private let edgeSpacingOnly: Bool
 
-    init(@ViewBuilder content: () -> Content) {
+    init(edgeSpacingOnly: Bool = false, @ViewBuilder content: () -> Content) {
+      self.edgeSpacingOnly = edgeSpacingOnly
       self.content = content()
     }
 
     var body: some View {
       Group(subviews: content) { children in
         BlockVStackLayout(textAlignment: textAlignment) {
-          ForEach(children) {
-            BlockLayoutView($0)
+          ForEach(children) { child in
+            BlockLayoutView(
+              child,
+              reportsTopSpacing: !edgeSpacingOnly || child.id == children.first?.id,
+              reportsBottomSpacing: !edgeSpacingOnly || child.id == children.last?.id
+            )
           }
         }
       }
@@ -43,17 +49,24 @@ extension StructuredText {
     @State private var blockSpacing = BlockSpacing()
 
     private let content: Content
+    private let reportsTopSpacing: Bool
+    private let reportsBottomSpacing: Bool
 
-    init(_ content: Content) {
+    init(_ content: Content, reportsTopSpacing: Bool, reportsBottomSpacing: Bool) {
       self.content = content
+      self.reportsTopSpacing = reportsTopSpacing
+      self.reportsBottomSpacing = reportsBottomSpacing
     }
 
     var body: some View {
-      // Read the block spacing preference and apply it as a layout value
       content
         .onPreferenceChange(BlockSpacingKey.self) { @MainActor value in
-          // Override with the resolved list item spacing if enabled
           blockSpacing = listItemSpacingEnabled ? resolvedListItemSpacing : value
+        }
+        .transformPreference(BlockSpacingKey.self) { spacing in
+          // Keep the measured spacing for local layout. Limit what the parent receives.
+          if !reportsTopSpacing { spacing.top = nil }
+          if !reportsBottomSpacing { spacing.bottom = nil }
         }
         .layoutValue(key: BlockSpacingKey.self, value: blockSpacing)
     }

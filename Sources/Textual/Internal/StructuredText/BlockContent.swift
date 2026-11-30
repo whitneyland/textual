@@ -12,8 +12,12 @@ extension StructuredText {
 
     var body: some View {
       let runs = content.blockRuns(parent: parent)
+      let quoteUsesAuthoredMargins = parent?.kind == .blockQuote && content.runs.contains {
+        let layout = $0.textual.paragraphLayout
+        return layout?.marginTop != nil || layout?.marginBottom != nil
+      }
 
-      BlockVStack {
+      BlockVStack(edgeSpacingOnly: quoteUsesAuthoredMargins) {
         ForEach(runs.indices, id: \.self) { index in
           let run = runs[index]
           Block(intent: run.intent, content: content[run.range], isTopLevel: parent == nil)
@@ -60,6 +64,8 @@ extension StructuredText {
         let left = layout.marginLeft ?? 0
         let right = layout.marginRight ?? 0
         alignedBlock
+          .padding(.top, layout.paddingTop)
+          .padding(.bottom, layout.paddingBottom)
           .padding(.leading, layoutDirection == .leftToRight ? left : right)
           .padding(.trailing, layoutDirection == .leftToRight ? right : left)
           .transformPreference(BlockSpacingKey.self) { spacing in

@@ -71,6 +71,15 @@
 
     let origin: CGPoint
 
+    private(set) lazy var leadingLayoutOnlyLength: Int = {
+      guard
+        attributedString.length > 0,
+        base.first?.contains(where: { $0[FirstLineIndentAttribute.self] != nil }) == true
+      else { return 0 }
+
+      return 1
+    }()
+
     var sourceMap: TextSourceMap? {
       base.sourceMap
     }

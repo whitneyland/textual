@@ -43,6 +43,8 @@
       #expect(abs(next.minX) < 1)
       #expect(layout.sourceRange(at: CGPoint(x: first.midX, y: first.midY)) == 100..<101)
       #expect(layout.sourceRange(at: CGPoint(x: 12, y: first.midY)) == nil)
+      #expect(layout.selectableAttributedString.string == String(content.characters))
+      #expect(layout.wordRange(containing: 0) == NSRange(location: 0, length: 5))
     }
 
     private final class LayoutProbe {

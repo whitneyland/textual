@@ -39,6 +39,9 @@
 
   protocol TextLayout {
     var attributedString: NSAttributedString { get }
+
+    /// The UTF-16 length of a leading spacer that has no selectable text.
+    var leadingLayoutOnlyLength: Int { get }
     var origin: CGPoint { get }
     var bounds: CGRect { get }
     var lines: [any TextLine] { get }
@@ -47,6 +50,19 @@
   }
 
   extension TextLayout {
+    var leadingLayoutOnlyLength: Int { 0 }
+
+    var selectableLength: Int {
+      attributedString.length - leadingLayoutOnlyLength
+    }
+
+    var selectableAttributedString: NSAttributedString {
+      let prefix = leadingLayoutOnlyLength
+      let string = attributedString
+      guard prefix > 0 else { return string }
+      return string.attributedSubstring(from: NSRange(prefix..<string.length))
+    }
+
     var smallCapsReplacements: [SmallCapsFallback.Replacement] { [] }
 
     var sourceMap: TextSourceMap? {

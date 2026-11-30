@@ -29,13 +29,15 @@ extension AttributeScopes {
       public static let name = "Textual.ParagraphAlignment"
     }
 
-    /// Paragraph and heading margins and first-line indentation, in points.
+    /// Paragraph and heading margins, vertical padding, and first-line indentation, in points.
     public struct ParagraphLayout: Hashable, Sendable {
       public let marginTop: CGFloat?
       public let marginBottom: CGFloat?
       public let marginLeft: CGFloat?
       public let marginRight: CGFloat?
       public let firstLineIndent: CGFloat?
+      public let paddingTop: CGFloat
+      public let paddingBottom: CGFloat
 
       /// Pass nil for each value that uses the surrounding style.
       public init(
@@ -43,13 +45,17 @@ extension AttributeScopes {
         marginBottom: CGFloat? = nil,
         marginLeft: CGFloat? = nil,
         marginRight: CGFloat? = nil,
-        firstLineIndent: CGFloat? = nil
+        firstLineIndent: CGFloat? = nil,
+        paddingTop: CGFloat = 0,
+        paddingBottom: CGFloat = 0
       ) {
         self.marginTop = marginTop
         self.marginBottom = marginBottom
         self.marginLeft = marginLeft
         self.marginRight = marginRight
         self.firstLineIndent = firstLineIndent
+        self.paddingTop = paddingTop
+        self.paddingBottom = paddingBottom
       }
     }
 
