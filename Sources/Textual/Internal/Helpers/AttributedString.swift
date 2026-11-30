@@ -1,6 +1,21 @@
 import Foundation
 
 extension AttributedStringProtocol {
+  func hidesListMarker(for intent: PresentationIntent.IntentType?) -> Bool {
+    guard let intent else { return false }
+    return runs.first?.textual.hiddenListMarkerIdentities?.contains(intent.identity) == true
+  }
+
+  func descriptionListIndentation(for intent: PresentationIntent.IntentType?) -> Int? {
+    guard let attributes = runs.first?.textual else { return nil }
+    switch intent?.kind {
+    case .orderedList, .unorderedList, .blockQuote, .table:
+      return intent.flatMap { attributes.descriptionListBlockDepths?[$0.identity] }
+    default:
+      return attributes.descriptionListDepth ?? attributes.descriptionListRole.map { $0 == .value ? 1 : 0 }
+    }
+  }
+
   var isMathBlock: Bool {
     let attachments = self.attachments()
 
@@ -162,5 +177,9 @@ extension TextualNamespace where Base == NSAttributedString.Key {
 
   static var presentationIntent: Base {
     .init(AttributeScopes.FoundationAttributes.PresentationIntentAttribute.name)
+  }
+
+  static var hiddenListMarkerIdentities: Base {
+    .init(AttributeScopes.TextualAttributes.HiddenListMarkerIdentitiesAttribute.name)
   }
 }

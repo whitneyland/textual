@@ -133,6 +133,7 @@ extension Formatter.ListItem {
     // NB: Tight vs. loose list detection. When Markdown has blank lines between list items,
     //     the parser creates multiple paragraph blocks. Single paragraph = tight (no <p> tags),
     //     multiple paragraphs = loose (wrap content in <p> tags).
+    let openingTag = hidesMarker ? #"<li style="list-style-type:none">"# : "<li>"
     let paragraphCount = blocks.filter {
       if case .paragraph = $0 { return true }
       return false
@@ -143,7 +144,7 @@ extension Formatter.ListItem {
       blocks.count == 1,
       case .paragraph(let children) = blocks[0]
     {
-      return "<li>\(children.renderHTML())</li>"
+      return "\(openingTag)\(children.renderHTML())</li>"
     }
 
     // Tight list with single paragraph + other blocks (nested lists, etc.)
@@ -158,11 +159,11 @@ extension Formatter.ListItem {
         $0.element
       }
       let otherHTML = otherBlocks.renderHTML()
-      return "<li>\(children.renderHTML())\(otherHTML)</li>"
+      return "\(openingTag)\(children.renderHTML())\(otherHTML)</li>"
     }
 
     // Loose list - multiple paragraphs mean blank lines existed
-    return "<li>\(blocks.renderHTML())</li>"
+    return "\(openingTag)\(blocks.renderHTML())</li>"
   }
 }
 

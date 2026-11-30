@@ -14,20 +14,27 @@ struct TextFragmentSource: Hashable, Sendable {
   /// code block rendered as one attachment.
   let isOpaque: Bool
   let characters: String?
+  let hiddenListMarkerIdentities: [Int]?
 
-  init(range: Range<Int>, isOpaque: Bool = false, characters: String? = nil) {
+  init(
+    range: Range<Int>, isOpaque: Bool = false, characters: String? = nil,
+    hiddenListMarkerIdentities: [Int]? = nil
+  ) {
     self.range = range
     self.isOpaque = isOpaque
     self.characters = characters
+    self.hiddenListMarkerIdentities = hiddenListMarkerIdentities
   }
 
   init(_ content: AttributedSubstring, isOpaque: Bool = false) {
     self.init(range: content.utf16RangeInBase, isOpaque: isOpaque,
-              characters: String(content.characters))
+              characters: String(content.characters),
+              hiddenListMarkerIdentities: content.runs.first?.textual.hiddenListMarkerIdentities)
   }
 
   func offset(by amount: Int) -> TextFragmentSource {
-    .init(range: range.offset(by: amount), isOpaque: isOpaque, characters: characters)
+    .init(range: range.offset(by: amount), isOpaque: isOpaque, characters: characters,
+          hiddenListMarkerIdentities: hiddenListMarkerIdentities)
   }
 }
 
@@ -36,18 +43,6 @@ extension AttributedSubstring {
   var utf16RangeInBase: Range<Int> {
     let range = NSRange(startIndex..<endIndex, in: base)
     return range.location..<(range.location + range.length)
-  }
-}
-
-extension AttributedStringProtocol {
-  /// The UTF-16 length of each run, paired with its length in the fragment layout.
-  ///
-  /// The text builder replaces each attachment run with one placeholder character.
-  func layoutRunLengths() -> [(sourceLength: Int, layoutLength: Int)] {
-    runs.map { run in
-      let length = NSRange(run.range, in: self).length
-      return (length, run.textual.attachment == nil ? length : 1)
-    }
   }
 }
 

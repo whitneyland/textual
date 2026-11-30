@@ -56,6 +56,7 @@ extension Formatter {
   struct ListItem: Hashable {
     let ordinal: Int
     let blocks: [BlockNode]
+    let hidesMarker: Bool
   }
 
   struct TableRow: Hashable {
@@ -106,6 +107,13 @@ extension Formatter {
         return nil
       }
       return leaf
+    }
+
+    var firstLeaf: Leaf? {
+      switch kind {
+      case .leaf(let leaf): return leaf
+      case .container(let container): return container.children.first?.firstLeaf
+      }
     }
   }
 }
@@ -293,7 +301,8 @@ extension Formatter.Block.Container {
       }
       return .init(
         ordinal: ordinal,
-        blocks: container.children.compactMap(\.blockNode)
+        blocks: container.children.compactMap(\.blockNode),
+        hidesMarker: block.firstLeaf?.attributedString.hidesListMarker(for: block.intentType) == true
       )
     }
   }

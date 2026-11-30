@@ -75,6 +75,10 @@
       base.sourceMap
     }
 
+    var smallCapsReplacements: [SmallCapsFallback.Replacement] {
+      base.smallCapsReplacements
+    }
+
     private(set) lazy var bounds: CGRect = makeBounds()
     private(set) lazy var lines: [any TextLine] = makeLines()
 

@@ -74,7 +74,7 @@
         return
       }
 
-      let attributedText = model.attributedText(in: selectedRange)
+      let attributedText = model.attributedSourceText(in: selectedRange)
       let formatter = Formatter(attributedText)
 
       UIPasteboard.general.setItems(
@@ -139,7 +139,7 @@
         return
       }
 
-      let attributedText = model.attributedText(in: selectedRange)
+      let attributedText = model.attributedSourceText(in: selectedRange)
       let itemSource = TextActivityItemSource(attributedString: attributedText)
 
       let activityViewController = UIActivityViewController(

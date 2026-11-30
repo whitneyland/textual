@@ -125,6 +125,67 @@
       #expect(!layout.decorationRects(for: layoutRange).isEmpty)
     }
 
+    @Test func syntheticSmallCapsMapExpandedGlyphsAndCopyOriginalText() async throws {
+      guard #available(iOS 26, *) else { return }
+      var source = AttributedString("Straße und Café")
+      source.presentationIntent = .init(.paragraph, identity: 1)
+      source.textual.inlineTypography = .init(smallCaps: .lowercase)
+      source.languageIdentifier = "de"
+      let collection = try await RenderedLayouts.captureCollection(
+        Self.view(source, sectioned: false).font(.custom("Georgia", fixedSize: 20))
+      )
+      let layout = try #require(collection.layouts.first)
+      let map = try #require(layout.sourceMap)
+      let selection = TextRange(from: collection.startPosition, to: collection.endPosition)
+
+      #expect(layout.attributedString.string == "STRASSE UND CAFÉ")
+      #expect(map.layoutRange(forSourceRange: 4..<5) == 4..<6)
+      #expect(map.sourceRange(forLayoutRange: 5..<6) == 4..<5)
+      #expect(!layout.decorationRects(for: 4..<6).isEmpty)
+      let copy = collection.attributedText(in: selection, restoringSource: true)
+      #expect(Formatter(copy).plainText() == "Straße und Café")
+      let partial = layout.attributedString.substring(in: 5..<6, restoring: layout.smallCapsReplacements)
+      #expect(partial.string == "ß")
+    }
+
+    @Test func descriptionDepthIndentsContainerOnceAndDoesNotRestoreHiddenMarker() async throws {
+      let list = PresentationIntent(.unorderedList, identity: 2)
+      let item = PresentationIntent(.listItem(ordinal: 1), identity: 3, parent: list)
+      var term = AttributedString("Term")
+      term.presentationIntent = .init(.paragraph, identity: 1)
+      term.textual.descriptionListRole = .term
+      var value = AttributedString("Value")
+      value.presentationIntent = .init(.paragraph, identity: 4)
+      value.textual.descriptionListRole = .value
+      value.textual.descriptionListDepth = 1
+      var nested = AttributedString("Nested list item")
+      nested.presentationIntent = .init(.paragraph, identity: 5, parent: item)
+      nested.textual.descriptionListBlockDepths = [2: 1]
+      nested.textual.descriptionListDepth = 1
+      nested.textual.hiddenListMarkerIdentities = [3]
+
+      let collection = try await RenderedLayouts.captureCollection(
+        Self.view(term + value + nested, sectioned: false).font(.system(size: 20))
+      )
+      let termLayout = try #require(collection.layouts.first { $0.attributedString.string == "Term" })
+      let valueLayout = try #require(collection.layouts.first { $0.attributedString.string == "Value" })
+      let nestedLayout = try #require(collection.layouts.first { $0.attributedString.string == "Nested list item" })
+      var baseline = nested
+      baseline.textual.descriptionListBlockDepths = nil
+      baseline.textual.descriptionListDepth = nil
+      let baselineLayouts = try await RenderedLayouts.capture(
+        Self.view(baseline, sectioned: false).font(.system(size: 20))
+      )
+      let baselineLayout = try #require(baselineLayouts.first { $0.attributedString.string == "Nested list item" })
+      #expect(abs(valueLayout.frame.minX - termLayout.frame.minX - 20) < 2)
+      #expect(abs(nestedLayout.frame.minX - baselineLayout.frame.minX - 20) < 2)
+
+      let selection = TextRange(from: collection.startPosition, to: collection.endPosition)
+      let copy = collection.attributedText(in: selection, restoringSource: true)
+      #expect(Formatter(copy).plainText() == "Term\n\nValue\n\n  Nested list item")
+      #expect(Formatter(copy).html().contains(#"<li style="list-style-type:none">Nested list item</li>"#))
+    }
+
     @Test func textLayoutInternalsAreReadable() async throws {
       // Textual reads `NSTextLineFragment` and `CTRun` through `Mirror` reflection. When this
       // test fails on a new OS, selection, highlight, and tap geometry do not work.

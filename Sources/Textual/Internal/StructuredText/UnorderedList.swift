@@ -50,7 +50,11 @@ extension StructuredText {
 
     var body: some View {
       let configuration = ListItemStyleConfiguration(
-        marker: .init(marker),
+        marker: .init(
+          marker
+            .opacity(hidesMarker ? 0 : 1)
+            .accessibilityHidden(hidesMarker)
+        ),
         block: .init(
           BlockContent(
             parent: intent,
@@ -76,6 +80,10 @@ extension StructuredText {
 
     private var indentationLevel: Int {
       content.runs.first?.presentationIntent?.indentationLevel ?? 0
+    }
+
+    private var hidesMarker: Bool {
+      content.hidesListMarker(for: intent)
     }
   }
 }

@@ -99,15 +99,15 @@ extension Array where Element == Formatter.TableRow {
 
 extension Formatter.ListItem {
   fileprivate func renderOrderedPlainText(indentationLevel: Int) -> String {
-    blocks
+    let text = blocks
       .renderPlainText(indentationLevel: indentationLevel, tightSpacing: true)
-      .prefixed(with: "\(ordinal). ", indentationLevel: indentationLevel)
+    return hidesMarker ? text : text.prefixed(with: "\(ordinal). ", indentationLevel: indentationLevel)
   }
 
   fileprivate func renderUnorderedPlainText(indentationLevel: Int) -> String {
-    blocks
+    let text = blocks
       .renderPlainText(indentationLevel: indentationLevel, tightSpacing: true)
-      .prefixed(with: "• ", indentationLevel: indentationLevel)
+    return hidesMarker ? text : text.prefixed(with: "• ", indentationLevel: indentationLevel)
   }
 }
 

@@ -29,7 +29,63 @@ extension AttributeScopes {
       public static let name = "Textual.ParagraphAlignment"
     }
 
+    /// Relative typography that uses the current text environment.
+    public struct InlineTypography: Codable, Hashable, Sendable {
+      public enum SmallCaps: String, Codable, Sendable {
+        case lowercase, all
+      }
+
+      public let sizeScale: Double
+      public let smallCaps: SmallCaps?
+      public let monospaced: Bool?
+
+      /// A nil `monospaced` value uses the face chosen by the inline style.
+      public init(sizeScale: Double = 1, smallCaps: SmallCaps? = nil, monospaced: Bool? = nil) {
+        self.sizeScale = sizeScale
+        self.smallCaps = smallCaps
+        self.monospaced = monospaced
+      }
+    }
+
+    public enum InlineTypographyAttribute: CodableAttributedStringKey {
+      public typealias Value = InlineTypography
+      public static let name = "Textual.InlineTypography"
+    }
+
+    /// Stores the presentation intent identities of list items with hidden markers.
+    public enum HiddenListMarkerIdentitiesAttribute: CodableAttributedStringKey {
+      public typealias Value = [Int]
+      public static let name = "Textual.HiddenListMarkerIdentities"
+    }
+
+    public enum DescriptionListRole: String, Codable, Sendable {
+      case term, value
+    }
+
+    /// Marks a paragraph as a term or value in a description list.
+    public enum DescriptionListRoleAttribute: CodableAttributedStringKey {
+      public typealias Value = DescriptionListRole
+      public static let name = "Textual.DescriptionListRole"
+    }
+
+    /// Stores the number of leading indentation levels for a description list paragraph.
+    public enum DescriptionListDepthAttribute: CodableAttributedStringKey {
+      public typealias Value = Int
+      public static let name = "Textual.DescriptionListDepth"
+    }
+
+    /// Stores the absolute description list depth of enclosing block containers by intent identity.
+    public enum DescriptionListBlockDepthsAttribute: CodableAttributedStringKey {
+      public typealias Value = [Int: Int]
+      public static let name = "Textual.DescriptionListBlockDepths"
+    }
+
     public let paragraphAlignment: ParagraphAlignmentAttribute
+    public let inlineTypography: InlineTypographyAttribute
+    public let hiddenListMarkerIdentities: HiddenListMarkerIdentitiesAttribute
+    public let descriptionListRole: DescriptionListRoleAttribute
+    public let descriptionListDepth: DescriptionListDepthAttribute
+    public let descriptionListBlockDepths: DescriptionListBlockDepthsAttribute
 
     /// A property for accessing an attachment attribute.
     public let attachment: AttachmentAttribute

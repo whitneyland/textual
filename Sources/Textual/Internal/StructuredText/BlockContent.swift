@@ -27,6 +27,8 @@ extension StructuredText {
   struct Block: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.multilineTextAlignment) private var defaultAlignment
+    @Environment(\.descriptionListIndentation) private var inheritedIndentation
+    @Environment(\.textEnvironment) private var textEnvironment
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
@@ -40,6 +42,20 @@ extension StructuredText {
     }
 
     var body: some View {
+      if let indentation = content.descriptionListIndentation(for: intent),
+        indentation > inheritedIndentation
+      {
+        let padding = FontScaled<CGFloat>(CGFloat(indentation - inheritedIndentation))
+          .resolve(in: textEnvironment)
+        alignedBlock
+          .padding(.leading, padding)
+          .environment(\.descriptionListIndentation, indentation)
+      } else {
+        alignedBlock
+      }
+    }
+
+    @ViewBuilder private var alignedBlock: some View {
       if let alignment, alignment != defaultAlignment {
         block
           .multilineTextAlignment(alignment)
@@ -86,4 +102,8 @@ extension StructuredText {
       }
     }
   }
+}
+
+private extension EnvironmentValues {
+  @Entry var descriptionListIndentation = 0
 }

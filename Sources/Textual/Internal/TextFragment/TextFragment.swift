@@ -45,7 +45,11 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
     let sourceMap = sourceMap(builder: builder)
 
     builder.text
-      .customAttribute(TextFragmentAttribute(sourceMap: sourceMap))
+      .customAttribute(TextFragmentAttribute(
+        sourceMap: sourceMap,
+        hiddenListMarkerIdentities: source?.hiddenListMarkerIdentities,
+        smallCapsReplacements: builder.smallCapsReplacements
+      ))
       .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
         guard let size, let textBuilder else { return }
         textBuilder.sizeChanged(size, environment: textEnvironment)
@@ -119,6 +123,8 @@ struct FragmentAccessibilityFocus: ViewModifier {
 /// Marks a `Text` as a Textual fragment, and carries its source map into `Text.Layout`.
 struct TextFragmentAttribute: TextAttribute {
   let sourceMap: TextSourceMap?
+  let hiddenListMarkerIdentities: [Int]?
+  let smallCapsReplacements: [SmallCapsFallback.Replacement]
 }
 
 extension Text.Layout {
@@ -128,6 +134,14 @@ extension Text.Layout {
 
   var sourceMap: TextSourceMap? {
     first?.first?[TextFragmentAttribute.self]?.sourceMap
+  }
+
+  var hiddenListMarkerIdentities: [Int]? {
+    first?.first?[TextFragmentAttribute.self]?.hiddenListMarkerIdentities
+  }
+
+  var smallCapsReplacements: [SmallCapsFallback.Replacement] {
+    first?.first?[TextFragmentAttribute.self]?.smallCapsReplacements ?? []
   }
 }
 

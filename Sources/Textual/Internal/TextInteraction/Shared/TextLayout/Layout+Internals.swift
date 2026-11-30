@@ -24,7 +24,7 @@
           .filter { $1.attributedString === input }
           .map(\.0)
 
-        return input.applyingAttachments(in: lines)
+        return input.restoringFormatting(in: lines, hiddenListMarkerIdentities: hiddenListMarkerIdentities)
       }
 
       return .init(
@@ -111,12 +111,18 @@
   }
 
   extension NSAttributedString {
-    fileprivate func applyingAttachments(in lines: [Text.Layout.Line]) -> NSAttributedString {
-      guard lines.containsAttachments else {
+    fileprivate func restoringFormatting(
+      in lines: [Text.Layout.Line], hiddenListMarkerIdentities: [Int]?
+    ) -> NSAttributedString {
+      guard lines.containsAttachments || hiddenListMarkerIdentities != nil else {
         return self
       }
 
       let result = NSMutableAttributedString(attributedString: self)
+      if let hiddenListMarkerIdentities {
+        result.addAttribute(.textual.hiddenListMarkerIdentities, value: hiddenListMarkerIdentities,
+                            range: NSRange(location: 0, length: length))
+      }
 
       for line in lines {
         for run in line {
