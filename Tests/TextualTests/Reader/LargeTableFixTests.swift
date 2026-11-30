@@ -83,6 +83,25 @@ struct RenderedLargeTableFixTests {
 
   static let narrow = "| ID | Description | Status |\n| --- | --- | --- |\n| 1 | A long description with several words to allocate more width | ok |"
 
+  @Test(arguments: [0, 50], [LayoutDirection.leftToRight, .rightToLeft])
+  func physicalRightAlignmentKeepsDigitsOnTheSameEdge(threshold: Int, direction: LayoutDirection) async throws {
+    let markdown = "| Quantity | Units |\n| ---: | --- |\n| 12345 | crates |\n| 8 | crates |"
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+    let box = RenderedLayouts.Box()
+    let host = try await RenderedLayouts.host(StructuredText(parsed: document)
+      .textual.largeTableRowThreshold(threshold).textual.physicalTableColumnAlignment()
+      .textual.textSelection(.enabled).textual.tableStyle(CapturingTable(box: box))
+      .environment(\.layoutDirection, direction).frame(width: 275))
+    defer { _ = host }
+    let collection = try #require(box.collection)
+    func rightEdge(of digits: String) throws -> CGFloat {
+      let layout = try #require(collection.layouts.first { $0.attributedString.string == digits })
+      let rect = try #require(layout.decorationRects(for: 0..<digits.utf16.count).first)
+      return layout.origin.x + rect.maxX
+    }
+    #expect(try abs(rightEdge(of: "12345") - rightEdge(of: "8")) < 2)
+  }
+
   @Test func continuationKeepsItsDataRowStyle() async throws {
     let document = try LargeTableTests.document(rows: 60)
     let sections = document.structuredTextSections(targetLength: 300, largeTableRowThreshold: 50)

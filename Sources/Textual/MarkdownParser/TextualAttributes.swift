@@ -29,6 +29,42 @@ extension AttributeScopes {
       public static let name = "Textual.ParagraphAlignment"
     }
 
+    /// Paragraph and heading margins, vertical padding, and first-line indentation, in points.
+    public struct ParagraphLayout: Hashable, Sendable {
+      public let marginTop: CGFloat?
+      public let marginBottom: CGFloat?
+      public let marginLeft: CGFloat?
+      public let marginRight: CGFloat?
+      public let firstLineIndent: CGFloat?
+      public let paddingTop: CGFloat
+      public let paddingBottom: CGFloat
+
+      /// Pass nil for each value that uses the surrounding style.
+      public init(
+        marginTop: CGFloat? = nil,
+        marginBottom: CGFloat? = nil,
+        marginLeft: CGFloat? = nil,
+        marginRight: CGFloat? = nil,
+        firstLineIndent: CGFloat? = nil,
+        paddingTop: CGFloat = 0,
+        paddingBottom: CGFloat = 0
+      ) {
+        self.marginTop = marginTop
+        self.marginBottom = marginBottom
+        self.marginLeft = marginLeft
+        self.marginRight = marginRight
+        self.firstLineIndent = firstLineIndent
+        self.paddingTop = paddingTop
+        self.paddingBottom = paddingBottom
+      }
+    }
+
+    /// Stores the layout of a paragraph or heading on its first run.
+    public enum ParagraphLayoutAttribute: AttributedStringKey {
+      public typealias Value = ParagraphLayout
+      public static let name = "Textual.ParagraphLayout"
+    }
+
     /// Relative typography that uses the current text environment.
     public struct InlineTypography: Codable, Hashable, Sendable {
       public enum SmallCaps: String, Codable, Sendable {
@@ -38,12 +74,26 @@ extension AttributeScopes {
       public let sizeScale: Double
       public let smallCaps: SmallCaps?
       public let monospaced: Bool?
+      /// Baseline offset in em units of the base font.
+      public let baselineOffset: Double?
+      public let underline: Bool?
+      public let tabularDigits: Bool?
 
       /// A nil `monospaced` value uses the face chosen by the inline style.
-      public init(sizeScale: Double = 1, smallCaps: SmallCaps? = nil, monospaced: Bool? = nil) {
+      public init(
+        sizeScale: Double = 1,
+        smallCaps: SmallCaps? = nil,
+        monospaced: Bool? = nil,
+        baselineOffset: Double? = nil,
+        underline: Bool? = nil,
+        tabularDigits: Bool? = nil
+      ) {
         self.sizeScale = sizeScale
         self.smallCaps = smallCaps
         self.monospaced = monospaced
+        self.baselineOffset = baselineOffset
+        self.underline = underline
+        self.tabularDigits = tabularDigits
       }
     }
 
@@ -81,6 +131,7 @@ extension AttributeScopes {
     }
 
     public let paragraphAlignment: ParagraphAlignmentAttribute
+    public let paragraphLayout: ParagraphLayoutAttribute
     public let inlineTypography: InlineTypographyAttribute
     public let hiddenListMarkerIdentities: HiddenListMarkerIdentitiesAttribute
     public let descriptionListRole: DescriptionListRoleAttribute

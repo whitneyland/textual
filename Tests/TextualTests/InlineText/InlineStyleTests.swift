@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 import Testing
 
@@ -25,7 +26,43 @@ struct InlineStyleTests {
     #expect(InlineStyle().hashValue != InlineStyle().code(.monospaced, .fontScale(0.8)).hashValue)
   }
 
+  @Test func authoredBaselineAndDecorationsComposeAtTheReaderSize() {
+    var source = AttributedString("Line")
+    source.inlinePresentationIntent = [.emphasized, .strikethrough]
+    source.textual.inlineTypography = .init(sizeScale: 0.8, baselineOffset: 0.35, underline: true)
+    for size in [CGFloat(20), 40] {
+      let environment = TextEnvironmentValues(font: .system(size: size))
+      let styled = InlineStyle.default.resolve(source, in: environment)
+      #expect(styled.baselineOffset == size * 0.35)
+      #expect(styled.underlineStyle == .single)
+      #expect(styled.strikethroughStyle == .single)
+      #expect(String(styled.characters) == "Line")
+    }
+  }
+
   #if compiler(>=6.2)
+    @Test func authoredTabularDigitsKeepTheReaderFont() throws {
+      guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
+      var source = AttributedString("18")
+      source.textual.inlineTypography = .init(tabularDigits: true)
+      source.inlinePresentationIntent = [.emphasized, .stronglyEmphasized]
+      let readerFont = Font.system(size: 24, design: .serif)
+      let style = InlineStyle.gitHub.strong(.bold)
+      let styled = style.resolve(source, in: TextEnvironmentValues(font: readerFont))
+      #expect(styled.font == readerFont.monospacedDigit().italic().bold())
+      #expect(String(styled.characters) == "18")
+
+      let context = EnvironmentValues().fontResolutionContext
+      let font = try #require(styled.font).resolve(in: context).ctFont
+      func advance(_ label: String) -> Double {
+        let string = NSAttributedString(string: label, attributes: [
+          NSAttributedString.Key(kCTFontAttributeName as String): font
+        ])
+        return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(string), nil, nil, nil)
+      }
+      #expect(abs(advance("1") - advance("8")) < 0.01)
+    }
+
     @Test func authoredTypographyUsesReaderSizeAndComposesWithInlineIntent() throws {
       guard #available(iOS 26, macOS 26, tvOS 26, watchOS 26, visionOS 26, *) else { return }
       var source = AttributedString("code")

@@ -44,7 +44,7 @@ extension StructuredText {
     @ViewBuilder private var label: some View {
       if content.runs.contains(where: { run in
         run.textual.inlineTypography != nil
-          || run.inlinePresentationIntent?.intersection([.stronglyEmphasized, .emphasized]).isEmpty == false
+          || run.inlinePresentationIntent?.intersection([.stronglyEmphasized, .emphasized, .strikethrough]).isEmpty == false
       }) {
         let styled = inlineStyle.resolve(AttributedString(content), in: textEnvironment, isCodeBlock: true)
         TextFragment(styled, source: .init(content))

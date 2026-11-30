@@ -32,6 +32,7 @@
       guard let from = characterIndex(at: position) else {
         return nil
       }
+      if offset == 0 { return position }
       let target = from + offset
 
       guard (0...stringLength).contains(target) else {
@@ -44,7 +45,7 @@
       var layout = 0
 
       while layout < layouts.count {
-        let length = layouts[layout].attributedString.length
+        let length = layouts[layout].selectableLength
 
         guard localTarget > length else {
           break
@@ -66,7 +67,7 @@
         return nil
       }
       let base = layouts.prefix(position.indexPath.layout)
-        .map(\.attributedString.length)
+        .map(\.selectableLength)
         .reduce(0, +)
       return base + localCharacterIndex(at: position)
     }
@@ -98,6 +99,10 @@
     }
 
     func localCharacterIndex(at position: TextPosition) -> Int {
+      localLayoutCharacterIndex(at: position) - layouts[position.indexPath.layout].leadingLayoutOnlyLength
+    }
+
+    func localLayoutCharacterIndex(at position: TextPosition) -> Int {
       let range = localCharacterRange(at: position.indexPath)
       switch position.affinity {
       case .downstream: return range.lowerBound
@@ -126,9 +131,7 @@
       }
 
       let layout = layouts[layoutIndex]
-      let stringLength = layout.attributedString.length
-
-      guard localCharacterIndex <= stringLength else {
+      guard localCharacterIndex <= layout.selectableLength else {
         if let line = layout.lines.last, let run = line.runs.last {
           return TextPosition(
             indexPath: .init(
@@ -147,10 +150,11 @@
         }
       }
 
+      let layoutCharacterIndex = localCharacterIndex + layout.leadingLayoutOnlyLength
       for (i, line) in zip(layout.lines.indices, layout.lines) {
         for (j, run) in zip(line.runs.indices, line.runs) {
           for (k, slice) in zip(run.slices.indices, run.slices) {
-            if slice.characterRange.contains(localCharacterIndex) {
+            if slice.characterRange.contains(layoutCharacterIndex) {
               return TextPosition(
                 indexPath: .init(
                   runSlice: k,
@@ -160,7 +164,7 @@
                 ),
                 affinity: .downstream
               )
-            } else if slice.characterRange.upperBound == localCharacterIndex {
+            } else if slice.characterRange.upperBound == layoutCharacterIndex {
               return TextPosition(
                 indexPath: .init(
                   runSlice: k,
@@ -199,9 +203,9 @@
       }
       let layout = layouts[position.indexPath.layout]
       let characterIndex = localCharacterIndex(at: position)
-      let nextCharacterIndex = layout.attributedString.nextWord(from: characterIndex)
+      let nextCharacterIndex = layout.selectableAttributedString.nextWord(from: characterIndex)
 
-      if nextCharacterIndex >= layout.attributedString.length {
+      if nextCharacterIndex >= layout.selectableLength {
         // try next layout
         guard position.indexPath.layout + 1 < layouts.endIndex else {
           return endPosition
@@ -228,7 +232,7 @@
       }
       let layout = layouts[position.indexPath.layout]
       let characterIndex = localCharacterIndex(at: position)
-      let previousCharacterIndex = layout.attributedString.previousWord(from: characterIndex)
+      let previousCharacterIndex = layout.selectableAttributedString.previousWord(from: characterIndex)
 
       if previousCharacterIndex == 0 && characterIndex == 0 {
         // Try previous layout
@@ -241,7 +245,7 @@
         guard
           let position = self.position(
             at: position.indexPath.layout - 1,
-            localCharacterIndex: previousLayout.attributedString.length - 1
+            localCharacterIndex: previousLayout.selectableLength - 1
           )
         else {
           return nil

@@ -3,6 +3,12 @@ import SwiftUI
 extension StructuredText {
   /// A block quote style inspired by GitHub’s rendering.
   public struct GitHubBlockQuoteStyle: BlockQuoteStyle {
+    private static let ruleWidth: CGFloat = 0.2
+    private static let sideInset: CGFloat = 1
+
+    /// Width occupied by the rule and both insets, in units of the surrounding font size.
+    public static let horizontalInsetInEm = ruleWidth + 2 * sideInset
+
     /// Creates the GitHub block quote style.
     public init() {
     }
@@ -11,10 +17,10 @@ extension StructuredText {
       HStack(spacing: 0) {
         RoundedRectangle(cornerRadius: 6)
           .fill(DynamicColor.gitHubBorder)
-          .textual.frame(width: .fontScaled(0.2))
+          .textual.frame(width: .fontScaled(Self.ruleWidth))
         configuration.label
           .foregroundStyle(DynamicColor.gitHubSecondary)
-          .textual.padding(.horizontal, .fontScaled(1))
+          .textual.padding(.horizontal, .fontScaled(Self.sideInset))
       }
     }
   }

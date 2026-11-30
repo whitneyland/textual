@@ -268,6 +268,56 @@
       )
     }
 
+    @Test(arguments: [false, true])
+    func indentUsesVisibleTextOffsetsInUITextInput(hasSource: Bool) async throws {
+      let firstText = "Alpha beta"
+      var first = AttributedString(firstText)
+      first.textual.paragraphLayout = .init(firstLineIndent: 24)
+      var second = AttributedString("Gamma 👍🏽")
+      second.textual.paragraphLayout = .init(firstLineIndent: 24)
+      let collection = try await RenderedLayouts.captureCollection(
+        VStack(alignment: .leading) {
+          TextFragment(first, source: hasSource ? TextFragmentSource(first[first.startIndex..<first.endIndex]) : nil)
+          TextFragment(second, source: hasSource ? TextFragmentSource(second[second.startIndex..<second.endIndex]) : nil)
+            .environment(\.textualSourceOffset, firstText.utf16.count)
+        }
+        .coordinateSpace(.textContainer)
+      )
+      let model = TextSelectionModel(layoutCollection: collection)
+      let input = UITextInteractionView(
+        model: model, exclusionRects: [],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      let start = input.beginningOfDocument
+      let end = input.endOfDocument
+      let allText = firstText + "Gamma 👍🏽"
+      let whole = try #require(input.textRange(from: start, to: end))
+      #expect(input.offset(from: start, to: end) == allText.utf16.count)
+      #expect(input.text(in: whole) == allText)
+
+      let firstLetterEnd = try #require(input.position(from: start, offset: 1))
+      let firstLetter = try #require(input.textRange(from: start, to: firstLetterEnd))
+      #expect(input.text(in: firstLetter) == "A")
+
+      let firstWord = try #require(input.tokenizer.rangeEnclosingPosition(
+        firstLetterEnd, with: .word, inDirection: .storage(.forward)
+      ))
+      #expect(input.text(in: firstWord) == "Alpha")
+
+      let nextWordEnd = try #require(input.position(from: start, offset: "Alpha betaGamma".utf16.count))
+      let nextWord = try #require(input.tokenizer.rangeEnclosingPosition(
+        nextWordEnd, with: .word, inDirection: .storage(.backward)
+      ))
+      #expect(input.text(in: nextWord) == "Gamma")
+      let acrossBlocks = try #require(input.textRange(from: firstLetterEnd, to: nextWordEnd))
+      #expect(input.text(in: acrossBlocks) == "lpha betaGamma")
+      #expect(input.offset(from: firstLetterEnd, to: nextWordEnd) == "lpha betaGamma".utf16.count)
+      if hasSource {
+        let range = try #require(acrossBlocks as? TextRangeBox)
+        #expect(model.sourceRange(for: range.wrappedValue) == 1..<"Alpha betaGamma".utf16.count)
+      }
+    }
+
     @Test func equalLengthChangedCharactersUseAnOpaqueMap() async throws {
       let original = AttributedString("first")
       let layouts = try await RenderedLayouts.capture(

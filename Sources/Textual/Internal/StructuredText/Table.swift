@@ -9,6 +9,9 @@ import SwiftUI
 
 extension StructuredText {
   struct Table: View {
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.physicalTableColumnAlignment) private var physicalAlignment
+    @Environment(\.multilineTextAlignment) private var inheritedAlignment
     @Environment(\.tableStyle) private var tableStyle
     @Environment(\.largeTableRowThreshold) private var largeTableRowThreshold
 
@@ -100,6 +103,7 @@ extension StructuredText {
 
               TableCell(cellContent, row: rowIndex, column: columnIndex,
                         sourceRow: sourceRow(for: rowRun, fallback: rowIndex))
+                .multilineTextAlignment(cellTextAlignment(for: columnIndex))
                 .gridColumnAlignment(alignment(for: columnIndex))
             }
           }
@@ -132,6 +136,7 @@ extension StructuredText {
               let cellRun = columnRuns[columnIndex]
               TableCell(rowContent[cellRun.range], row: rowIndex, column: columnIndex,
                         sourceRow: sourceRow(for: rowRun, fallback: rowIndex))
+                .multilineTextAlignment(cellTextAlignment(for: columnIndex))
             }
           }
         }
@@ -151,21 +156,40 @@ extension StructuredText {
       content.runs.first?.presentationIntent?.indentationLevel ?? 0
     }
 
+    private func cellTextAlignment(for index: Int) -> TextAlignment {
+      guard physicalAlignment else { return inheritedAlignment }
+      let alignment = alignment(for: index)
+      if alignment == .center { return .center }
+      return alignment == .trailing ? .trailing : .leading
+    }
+
     private func alignment(for columnIndex: Int) -> HorizontalAlignment {
       guard columnIndex < columns.count else {
         return .leading
       }
 
+      let reversed = physicalAlignment && layoutDirection == .rightToLeft
       switch columns[columnIndex].alignment {
       case .left:
-        return .leading
+        return reversed ? .trailing : .leading
       case .center:
         return .center
       case .right:
-        return .trailing
+        return reversed ? .leading : .trailing
       @unknown default:
         return .leading
       }
     }
+  }
+}
+
+private extension EnvironmentValues {
+  @Entry var physicalTableColumnAlignment = false
+}
+
+extension TextualNamespace where Base: View {
+  /// Treats a table column's left and right alignment as physical sides of the cell.
+  @MainActor public func physicalTableColumnAlignment() -> some View {
+    base.environment(\.physicalTableColumnAlignment, true)
   }
 }

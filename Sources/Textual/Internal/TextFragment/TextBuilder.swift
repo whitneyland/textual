@@ -73,7 +73,19 @@ extension TextFragment {
     ) {
       var lengths: [(sourceLength: Int, layoutLength: Int)] = []
       var smallCapsReplacements: [SmallCapsFallback.Replacement] = []
-      var layoutOffset = 0
+      let paragraphLayout = attributedString.runs.first?.textual.paragraphLayout
+      let firstLineIndent = paragraphLayout?.firstLineIndent ?? 0
+      let indent: Text?
+      if firstLineIndent.isFinite, firstLineIndent > 0 {
+        indent = Text(placeholderSize: .init(width: firstLineIndent, height: 1))
+          .accessibilityLabel(Text(verbatim: ""))
+          .customAttribute(FirstLineIndentAttribute())
+        lengths.append((sourceLength: 0, layoutLength: 1))
+      } else {
+        indent = nil
+      }
+      var layoutOffset = indent == nil ? 0 : 1
+
       let textValues = attributedString.runs.map { run in
         let source = attributedString[run.range]
         let sourceLength = NSRange(run.range, in: attributedString).length
@@ -117,7 +129,9 @@ extension TextFragment {
         return text
       }
 
-      return (Text(concatenating: textValues[...]), lengths, smallCapsReplacements)
+      let text = Text(concatenating: textValues[...])
+      let renderedText = indent.map { Text(concatenating: [$0, text][...]) } ?? text
+      return (renderedText, lengths, smallCapsReplacements)
     }
   }
 }
@@ -169,6 +183,9 @@ extension AttributedStringProtocol {
     )
   }
 }
+
+// The spacer participates in line wrapping but has no source character.
+struct FirstLineIndentAttribute: TextAttribute {}
 
 private struct AttachmentKey: Hashable {
   let attachment: AnyAttachment
