@@ -6,7 +6,7 @@
       layouts.map(\.attributedString.length).reduce(0, +)
     }
 
-    func attributedText(in range: TextRange) -> NSAttributedString {
+    func attributedText(in range: TextRange, restoringSource: Bool = false) -> NSAttributedString {
       guard contains(range), !range.isCollapsed else { return NSAttributedString() }
 
       let attributedText = NSMutableAttributedString()
@@ -14,7 +14,8 @@
       let end = range.end.indexPath.layout
 
       for layout in start...end {
-        let attributedString = layouts[layout].attributedString
+        let fragment = layouts[layout]
+        let attributedString = fragment.attributedString
 
         let lowerBound =
           (layout == start)
@@ -26,11 +27,9 @@
           : attributedString.length
 
         if lowerBound < upperBound {
-          attributedText.append(
-            attributedString.attributedSubstring(
-              from: NSRange(lowerBound..<upperBound)
-            )
-          )
+          let selection = lowerBound..<upperBound
+          let replacements = restoringSource ? fragment.smallCapsReplacements : []
+          attributedText.append(attributedString.substring(in: selection, restoring: replacements))
         }
       }
 
@@ -58,6 +57,26 @@
   }
 
   extension NSAttributedString {
+    func substring(in range: Range<Int>, restoring replacements: [SmallCapsFallback.Replacement]) -> NSAttributedString {
+      guard !replacements.isEmpty else { return attributedSubstring(from: NSRange(range)) }
+
+      let restored = NSMutableAttributedString()
+      var cursor = range.lowerBound
+      for replacement in replacements where replacement.layoutRange.overlaps(range) {
+        let start = max(cursor, replacement.layoutRange.lowerBound)
+        if cursor < start {
+          restored.append(attributedSubstring(from: NSRange(cursor..<start)))
+        }
+        // A selection that touches any part of an expanded grapheme copies the whole grapheme.
+        restored.append(NSAttributedString(string: replacement.original, attributes: attributes(at: start, effectiveRange: nil)))
+        cursor = min(range.upperBound, replacement.layoutRange.upperBound)
+      }
+      if cursor < range.upperBound {
+        restored.append(attributedSubstring(from: NSRange(cursor..<range.upperBound)))
+      }
+      return restored
+    }
+
     @available(macOS 10.0, *)
     @available(iOS, unavailable)
     @available(visionOS, unavailable)

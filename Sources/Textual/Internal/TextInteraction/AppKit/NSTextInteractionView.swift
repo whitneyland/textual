@@ -262,7 +262,7 @@
         return
       }
 
-      let attributedText = model.attributedText(in: selectedRange)
+      let attributedText = model.attributedSourceText(in: selectedRange)
       let transferableText = TransferableText(attributedString: attributedText)
       let itemProvider = NSItemProvider(object: transferableText)
 
@@ -279,7 +279,7 @@
         return
       }
 
-      let attributedText = model.attributedText(in: selectedRange)
+      let attributedText = model.attributedSourceText(in: selectedRange)
 
       let pasteboard = NSPasteboard.general
       pasteboard.clearContents()

@@ -43,9 +43,12 @@
     var bounds: CGRect { get }
     var lines: [any TextLine] { get }
     var sourceMap: TextSourceMap? { get }
+    var smallCapsReplacements: [SmallCapsFallback.Replacement] { get }
   }
 
   extension TextLayout {
+    var smallCapsReplacements: [SmallCapsFallback.Replacement] { [] }
+
     var sourceMap: TextSourceMap? {
       nil
     }

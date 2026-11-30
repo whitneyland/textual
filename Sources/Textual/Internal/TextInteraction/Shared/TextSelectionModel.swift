@@ -129,6 +129,10 @@
       layoutCollection.attributedText(in: range)
     }
 
+    func attributedSourceText(in range: TextRange) -> NSAttributedString {
+      layoutCollection.attributedText(in: range, restoringSource: true)
+    }
+
     func text(in range: TextRange) -> String {
       attributedText(in: range).string
     }

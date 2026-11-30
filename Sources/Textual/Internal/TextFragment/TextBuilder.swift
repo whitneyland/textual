@@ -22,6 +22,7 @@ extension TextFragment {
 
     /// Source and layout UTF-16 lengths for each run of the content.
     @ObservationIgnored let runLengths: [(sourceLength: Int, layoutLength: Int)]
+    @ObservationIgnored let smallCapsReplacements: [SmallCapsFallback.Replacement]
 
     @ObservationIgnored private let content: Content
     @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
@@ -29,13 +30,15 @@ extension TextFragment {
     init(_ content: Content, environment: TextEnvironmentValues) {
       let attachmentSizes = content.attachmentSizes(for: .unspecified, in: environment)
 
-      self.text = Text(
+      let built = Self.build(
         attributedString: content,
         attachmentSizes: attachmentSizes,
         in: environment
       )
+      self.text = built.text
       self.content = content
-      self.runLengths = content.layoutRunLengths()
+      self.runLengths = built.runLengths
+      self.smallCapsReplacements = built.smallCapsReplacements
       self.cache = NSCache()
       self.cache.countLimit = 10
 
@@ -49,66 +52,82 @@ extension TextFragment {
       if let text = cache.object(forKey: cacheKey) {
         self.text = text.wrappedValue
       } else {
-        let text = Text(
+        let text = Self.build(
           attributedString: content,
           attachmentSizes: attachmentSizes,
           in: environment
-        )
+        ).text
         cache.setObject(Box(text), forKey: cacheKey)
 
         self.text = text
       }
     }
+    private static func build(
+      attributedString: some AttributedStringProtocol,
+      attachmentSizes: [AttachmentKey: CGSize],
+      in environment: TextEnvironmentValues
+    ) -> (
+      text: Text,
+      runLengths: [(sourceLength: Int, layoutLength: Int)],
+      smallCapsReplacements: [SmallCapsFallback.Replacement]
+    ) {
+      var lengths: [(sourceLength: Int, layoutLength: Int)] = []
+      var smallCapsReplacements: [SmallCapsFallback.Replacement] = []
+      var layoutOffset = 0
+      let textValues = attributedString.runs.map { run in
+        let source = attributedString[run.range]
+        let sourceLength = NSRange(run.range, in: attributedString).length
+        var text: Text
+
+        var runEnvironment = environment
+        runEnvironment.font = run.font ?? environment.font
+
+        let key = run.textual.attachment.map {
+          AttachmentKey(attachment: $0, font: runEnvironment.font)
+        }
+
+        if let key, let size = attachmentSizes[key] {
+          text = Text(placeholderSize: size)
+            .accessibilityLabel(Text(key.attachment.description))
+            .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
+            .customAttribute(
+              AttachmentAttribute(
+                key.attachment,
+                presentationIntent: run.presentationIntent
+              )
+            )
+          lengths.append((sourceLength, 1))
+          layoutOffset += 1
+        } else if let fallback = SmallCapsFallback(source, in: environment, layoutOffset: layoutOffset) {
+          text = Text(fallback.content)
+            .accessibilityLabel(Text(verbatim: String(source.characters)))
+          lengths.append(contentsOf: fallback.runLengths)
+          smallCapsReplacements.append(contentsOf: fallback.replacements)
+          layoutOffset += fallback.runLengths.reduce(0) { $0 + $1.layoutLength }
+        } else {
+          text = Text(AttributedString(source))
+          lengths.append((sourceLength, sourceLength))
+          layoutOffset += sourceLength
+        }
+
+        if let link = run.link {
+          text = text.customAttribute(LinkAttribute(link))
+        }
+
+        return text
+      }
+
+      return (Text(concatenating: textValues[...]), lengths, smallCapsReplacements)
+    }
   }
 }
 
 extension Text {
-  fileprivate init(
-    attributedString: some AttributedStringProtocol,
-    attachmentSizes: [AttachmentKey: CGSize],
-    in environment: TextEnvironmentValues
-  ) {
-    let textValues = attributedString.runs.map { run in
-      var text: Text
-
-      var runEnvironment = environment
-      runEnvironment.font = run.font ?? environment.font
-
-      let key = run.textual.attachment.map {
-        AttachmentKey(attachment: $0, font: runEnvironment.font)
-      }
-
-      if let key, let size = attachmentSizes[key] {
-        // Create placeholder
-        text = Text(placeholderSize: size)
-          .accessibilityLabel(Text(key.attachment.description))
-          .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
-          .customAttribute(
-            AttachmentAttribute(
-              key.attachment,
-              presentationIntent: run.presentationIntent
-            )
-          )
-      } else {
-        text = Text(AttributedString(attributedString[run.range]))
-      }
-
-      // Add link attribute for TextLinkInteraction
-      if let link = run.link {
-        text = text.customAttribute(LinkAttribute(link))
-      }
-
-      return text
-    }
-
-    self = Text(concatenating: textValues[...])
-  }
-
   // SwiftUI resolves a concatenated Text recursively, a few stack frames per `+`.
   // Folding runs left to right nests them one level per run, so a block with a
   // few hundred runs (e.g., syntax-highlighted code) exhausts the 1 MB main-thread
   // stack on iOS. Joining them as a balanced tree keeps the depth logarithmic.
-  private init(concatenating texts: ArraySlice<Text>) {
+  fileprivate init(concatenating texts: ArraySlice<Text>) {
     switch texts.count {
     case 0:
       self.init(verbatim: "")
@@ -122,7 +141,7 @@ extension Text {
     }
   }
 
-  private init(placeholderSize size: CGSize) {
+  fileprivate init(placeholderSize size: CGSize) {
     self.init(SwiftUI.Image(size: size) { _ in })
   }
 }
