@@ -14,15 +14,55 @@ extension StructuredText {
       let runs = content.blockRuns(parent: parent)
       let quoteUsesAuthoredMargins = parent?.kind == .blockQuote && content.runs.contains {
         let layout = $0.textual.paragraphLayout
-        return layout?.marginTop != nil || layout?.marginBottom != nil
+        return layout?.marginTop != nil || layout?.marginBottom != nil || $0[SceneBreaksAttribute.self] != nil
       }
 
       BlockVStack(edgeSpacingOnly: quoteUsesAuthoredMargins) {
-        ForEach(runs.indices, id: \.self) { index in
-          let run = runs[index]
-          Block(intent: run.intent, content: content[run.range], isTopLevel: parent == nil)
+        if content.runs.contains(where: { $0[SceneBreaksAttribute.self] != nil }) {
+          let items = sceneBreakItems(in: runs)
+          ForEach(items.indices, id: \.self) { index in
+            switch items[index] {
+            case .text(let intent, let range):
+              Block(intent: intent, content: content[range], isTopLevel: parent == nil)
+            case .scene(let scene):
+              SceneBreakView(scene: scene)
+            }
+          }
+        } else {
+          ForEach(runs.indices, id: \.self) { index in
+            let run = runs[index]
+            Block(intent: run.intent, content: content[run.range], isTopLevel: parent == nil)
+          }
         }
       }
+    }
+
+    enum Item {
+      case text(PresentationIntent.IntentType?, Range<AttributedString.Index>)
+      case scene(SceneBreak)
+    }
+
+    func sceneBreakItems(in blocks: AttributedString.BlockRuns) -> [Item] {
+      var result: [Item] = []
+      for block in blocks {
+        var start = block.range.lowerBound
+        func add(_ breaks: [SceneBreak], at index: AttributedString.Index) {
+          for scene in breaks where scene.parentIdentity == parent?.identity {
+            if start < index { result.append(.text(block.intent, start..<index)) }
+            result.append(.scene(scene))
+            start = index
+          }
+        }
+        for run in content[block.range].runs {
+          guard let breaks = run[SceneBreaksAttribute.self] else { continue }
+          add(breaks.before, at: run.range.lowerBound)
+          add(breaks.after, at: run.range.upperBound)
+        }
+        if start < block.range.upperBound {
+          result.append(.text(block.intent, start..<block.range.upperBound))
+        }
+      }
+      return result
     }
   }
 }

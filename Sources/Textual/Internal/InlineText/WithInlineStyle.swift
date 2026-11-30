@@ -105,6 +105,18 @@ extension AttributeScopes.TextualAttributes.InlineTypography {
     if hasRelativeSize {
       FontScaleProperty(sizeScale).apply(in: &attributes, environment: environment)
     }
+    if tabularDigits == true {
+      MonospacedDigitProperty().apply(in: &attributes, environment: environment)
+    }
+    if let baselineOffset, baselineOffset.isFinite {
+      var baseEnvironment = environment
+      baseEnvironment.font = baseFont
+      let points = FontScaled(CGFloat(baselineOffset)).resolve(in: baseEnvironment)
+      BaselineOffsetProperty(points).apply(in: &attributes, environment: environment)
+    }
+    if underline == true {
+      UnderlineStyleProperty(.single).apply(in: &attributes, environment: environment)
+    }
     switch smallCaps {
     case .lowercase:
       LowercaseSmallCapsProperty().apply(in: &attributes, environment: environment)

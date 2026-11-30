@@ -74,12 +74,26 @@ extension AttributeScopes {
       public let sizeScale: Double
       public let smallCaps: SmallCaps?
       public let monospaced: Bool?
+      /// Baseline offset in em units of the base font.
+      public let baselineOffset: Double?
+      public let underline: Bool?
+      public let tabularDigits: Bool?
 
       /// A nil `monospaced` value uses the face chosen by the inline style.
-      public init(sizeScale: Double = 1, smallCaps: SmallCaps? = nil, monospaced: Bool? = nil) {
+      public init(
+        sizeScale: Double = 1,
+        smallCaps: SmallCaps? = nil,
+        monospaced: Bool? = nil,
+        baselineOffset: Double? = nil,
+        underline: Bool? = nil,
+        tabularDigits: Bool? = nil
+      ) {
         self.sizeScale = sizeScale
         self.smallCaps = smallCaps
         self.monospaced = monospaced
+        self.baselineOffset = baselineOffset
+        self.underline = underline
+        self.tabularDigits = tabularDigits
       }
     }
 
