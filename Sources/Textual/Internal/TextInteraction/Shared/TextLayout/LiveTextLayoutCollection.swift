@@ -109,7 +109,7 @@
 
     private func makeLines() -> [any TextLine] {
       guard contents.attributedStrings.count > 1 else {
-        return base.map {
+        return base.filter { !$0.isFirstLineIndentOnly }.map {
           LiveTextLine(base: $0)
         }
       }
@@ -118,7 +118,9 @@
       let (_, characterOffsets) = contents.layoutAttributedStrings.joined()
 
       return zip(base, contents.lineFragments).compactMap { line, lineFragment in
-        guard let offset = characterOffsets[.init(lineFragment.attributedString)] else {
+        guard !line.isFirstLineIndentOnly,
+          let offset = characterOffsets[.init(lineFragment.attributedString)]
+        else {
           return nil
         }
 
@@ -159,7 +161,7 @@
           )
         ]
       } else {
-        return base.map { run in
+        return base.filter { $0[FirstLineIndentAttribute.self] == nil }.map { run in
           LiveTextRun(base: run, offset: offset)
         }.sorted {
           ($0.slices.map(\.characterRange.lowerBound).min() ?? 0)
@@ -199,6 +201,12 @@
           characterRange: characterRange.offset(by: offset)
         )
       }.sorted { $0.characterRange.lowerBound < $1.characterRange.lowerBound }
+    }
+  }
+
+  extension Text.Layout.Line {
+    fileprivate var isFirstLineIndentOnly: Bool {
+      count == 1 && first?[FirstLineIndentAttribute.self] != nil
     }
   }
 

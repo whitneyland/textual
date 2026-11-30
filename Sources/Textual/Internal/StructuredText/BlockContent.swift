@@ -47,11 +47,34 @@ extension StructuredText {
       {
         let padding = FontScaled<CGFloat>(CGFloat(indentation - inheritedIndentation))
           .resolve(in: textEnvironment)
-        alignedBlock
+        positionedBlock
           .padding(.leading, padding)
           .environment(\.descriptionListIndentation, indentation)
       } else {
+        positionedBlock
+      }
+    }
+
+    @ViewBuilder private var positionedBlock: some View {
+      if let layout = paragraphLayout {
+        let left = layout.marginLeft ?? 0
+        let right = layout.marginRight ?? 0
         alignedBlock
+          .padding(.leading, layoutDirection == .leftToRight ? left : right)
+          .padding(.trailing, layoutDirection == .leftToRight ? right : left)
+          .transformPreference(BlockSpacingKey.self) { spacing in
+            spacing.top = layout.marginTop ?? spacing.top
+            spacing.bottom = layout.marginBottom ?? spacing.bottom
+          }
+      } else {
+        alignedBlock
+      }
+    }
+
+    private var paragraphLayout: AttributeScopes.TextualAttributes.ParagraphLayout? {
+      switch intent?.kind {
+      case .paragraph, .header, nil: content.runs.first?.textual.paragraphLayout
+      default: nil
       }
     }
 

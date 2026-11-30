@@ -17,10 +17,10 @@
         let fragment = layouts[layout]
         let attributedString = fragment.attributedString
 
-        let lowerBound =
-          (layout == start)
-          ? localCharacterIndex(at: range.start)
-          : 0
+        let lowerBound = max(
+          layout == start ? localCharacterIndex(at: range.start) : 0,
+          fragment.sourceMap?.leadingUnmappedLayoutLength ?? 0
+        )
         let upperBound =
           (layout == end)
           ? localCharacterIndex(at: range.end)

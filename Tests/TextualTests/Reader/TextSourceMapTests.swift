@@ -3,6 +3,16 @@ import Testing
 @testable import Textual
 
 struct TextSourceMapTests {
+  @Test func mapsAnIndentToAnEmptySourceRange() {
+    let map = TextSourceMap(sourceStart: 10, runs: [(0, 1), (5, 5)])
+
+    #expect(map.sourceRange == 10..<15)
+    #expect(map.leadingUnmappedLayoutLength == 1)
+    #expect(map.sourceRange(forLayoutRange: 0..<1) == 10..<10)
+    #expect(map.sourceRange(forLayoutRange: 1..<2) == 10..<11)
+    #expect(map.layoutRange(forSourceRange: 10..<15) == 1..<6)
+  }
+
   @Test func identityRunsMerge() {
     let map = TextSourceMap(sourceStart: 10, runs: [(3, 3), (4, 4)])
 

@@ -42,6 +42,10 @@ struct TextSourceMap: Hashable, Sendable {
     return first.source.lowerBound..<last.source.upperBound
   }
 
+  var leadingUnmappedLayoutLength: Int {
+    segments.prefix(while: { $0.source.isEmpty }).last?.layout.upperBound ?? 0
+  }
+
   var layoutLength: Int {
     segments.last?.layout.upperBound ?? 0
   }

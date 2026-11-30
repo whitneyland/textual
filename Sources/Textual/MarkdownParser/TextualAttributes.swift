@@ -29,6 +29,36 @@ extension AttributeScopes {
       public static let name = "Textual.ParagraphAlignment"
     }
 
+    /// Paragraph and heading margins and first-line indentation, in points.
+    public struct ParagraphLayout: Hashable, Sendable {
+      public let marginTop: CGFloat?
+      public let marginBottom: CGFloat?
+      public let marginLeft: CGFloat?
+      public let marginRight: CGFloat?
+      public let firstLineIndent: CGFloat?
+
+      /// Pass nil for each value that uses the surrounding style.
+      public init(
+        marginTop: CGFloat? = nil,
+        marginBottom: CGFloat? = nil,
+        marginLeft: CGFloat? = nil,
+        marginRight: CGFloat? = nil,
+        firstLineIndent: CGFloat? = nil
+      ) {
+        self.marginTop = marginTop
+        self.marginBottom = marginBottom
+        self.marginLeft = marginLeft
+        self.marginRight = marginRight
+        self.firstLineIndent = firstLineIndent
+      }
+    }
+
+    /// Stores the layout of a paragraph or heading on its first run.
+    public enum ParagraphLayoutAttribute: AttributedStringKey {
+      public typealias Value = ParagraphLayout
+      public static let name = "Textual.ParagraphLayout"
+    }
+
     /// Relative typography that uses the current text environment.
     public struct InlineTypography: Codable, Hashable, Sendable {
       public enum SmallCaps: String, Codable, Sendable {
@@ -81,6 +111,7 @@ extension AttributeScopes {
     }
 
     public let paragraphAlignment: ParagraphAlignmentAttribute
+    public let paragraphLayout: ParagraphLayoutAttribute
     public let inlineTypography: InlineTypographyAttribute
     public let hiddenListMarkerIdentities: HiddenListMarkerIdentitiesAttribute
     public let descriptionListRole: DescriptionListRoleAttribute
