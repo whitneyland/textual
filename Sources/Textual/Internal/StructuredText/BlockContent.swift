@@ -25,6 +25,9 @@ extension StructuredText {
 
 extension StructuredText {
   struct Block: View {
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.multilineTextAlignment) private var defaultAlignment
+
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
 
@@ -37,6 +40,26 @@ extension StructuredText {
     }
 
     var body: some View {
+      if let alignment, alignment != defaultAlignment {
+        block
+          .multilineTextAlignment(alignment)
+          .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
+      } else {
+        block
+      }
+    }
+
+    private var alignment: TextAlignment? {
+      guard let alignment = content.runs.first?.textual.paragraphAlignment else { return nil }
+      switch intent?.kind {
+      case .paragraph where content.isMathBlock: return nil
+      case .paragraph, .header, nil:
+        return alignment.resolve(content, layoutDirection: layoutDirection)
+      default: return nil
+      }
+    }
+
+    @ViewBuilder private var block: some View {
       switch intent?.kind {
       case .paragraph where content.isMathBlock:
         MathBlock(content)
