@@ -127,9 +127,11 @@ struct StandaloneAttachment: View {
           } else if bucket.sourceRange != sourceRange {
             model.register(bucket, sourceRange: sourceRange)
           }
+          bucket.viewportGeometry = .attachment(sourceRange: sourceRange, frame: frame)
           report(frame)
         }
         .onDisappear {
+          bucket.viewportGeometry = nil
           registeredModel?.unregister(bucket)
           registeredModel = nil
         }

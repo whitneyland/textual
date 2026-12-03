@@ -244,6 +244,40 @@
       #expect(movedFrames != frames)
     }
 
+    @Test func viewportLineResolvesItsSourceOffsetAtTheNewWidth() async throws {
+      let markdown = (0..<100).map { "word\($0)" }.joined(separator: " ")
+      let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+      let sourceOffset = 400
+      let target = try #require((markdown as NSString).range(of: "word40", occurrence: 1))
+      let model = TextDecorationModel(coordinateSpace: .named("document"))
+      func reader(width: CGFloat) -> some View {
+        StructuredText(parsed: document, sourceOffset: sourceOffset)
+          .font(.system(size: 16))
+          .textual.textDecorations(model)
+          .frame(width: width, alignment: .leading)
+          .padding(.top, 60)
+          .padding(.leading, 24)
+          .coordinateSpace(.named("document"))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
+      let host = try await RenderedLayouts.host(reader(width: 150))
+      let narrow = try #require(model.line(at: sourceOffset + target.lowerBound))
+      let viewport = CGRect(x: 0, y: narrow.frame.midY, width: 175, height: 1)
+      let anchor = try #require(model.firstVisibleLine(in: viewport))
+      #expect(anchor == narrow)
+      let first = try #require(model.line(at: sourceOffset))
+      #expect(first.frame.midY >= 60)
+      #expect(anchor.frame.minX >= 24)
+
+      host.rootView = AnyView(reader(width: 300))
+      try await RenderedLayouts.settle(host)
+      let reflowed = try #require(model.line(at: anchor.sourceOffset))
+      #expect(reflowed.frame.minY < anchor.frame.minY)
+      #expect(reflowed.sourceOffset <= anchor.sourceOffset)
+      #expect(model.firstVisibleLine(in: CGRect(x: 0, y: 0, width: 175, height: 60)) == nil)
+    }
+
     @MainActor final class SizeHistory {
       var values: [CGSize] = []
     }
