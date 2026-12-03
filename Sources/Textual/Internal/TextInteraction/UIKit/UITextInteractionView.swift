@@ -22,6 +22,13 @@
     var openURL: OpenURLAction
     var textTapAction: TextTapAction?
     var selectionActions: [TextSelectionAction] = []
+    weak var sourceViewport: TextSourceViewport? {
+      didSet {
+        guard sourceViewport !== oldValue else { return }
+        oldValue?.unregister(self)
+        sourceViewport?.register(self)
+      }
+    }
     private(set) var selectionAnchorEmoji: (range: TextRange, source: Range<Int>, text: String)?
 
     weak var inputDelegate: (any UITextInputDelegate)?
@@ -58,6 +65,24 @@
         }
       }
       return super.point(inside: point, with: event)
+    }
+
+    var selectedSourceRange: Range<Int>? {
+      guard let selection = model.selectedRange, !selection.isCollapsed else { return nil }
+      return model.sourceRange(for: selection)
+    }
+
+    func visibleSourceRange(in rectangle: CGRect) -> Range<Int>? {
+      guard let window else { return nil }
+      var visible = rectangle.intersection(convert(bounds, to: window))
+      var ancestor: UIView? = self
+      while let view = ancestor, !visible.isEmpty {
+        guard !view.isHidden, view.alpha > 0 else { return nil }
+        if view.clipsToBounds { visible = visible.intersection(view.convert(view.bounds, to: window)) }
+        ancestor = view.superview
+      }
+      guard !visible.isEmpty else { return nil }
+      return model.sourceRange(visibleIn: convert(visible, from: window))
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
