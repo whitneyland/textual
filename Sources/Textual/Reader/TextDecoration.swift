@@ -58,6 +58,15 @@ public struct TextDecoration: Identifiable, Hashable, Sendable {
   }
 }
 
+/// The source offset and frame of a rendered line or a standalone attachment.
+public struct TextViewportLine: Equatable, Sendable {
+  /// The first mapped UTF-16 source offset on the line.
+  public let sourceOffset: Int
+
+  /// The typographic bounds of the line in the decoration model's coordinate space.
+  public let frame: CGRect
+}
+
 /// The decorations for one or more ``StructuredText`` views.
 ///
 /// Attach a model with ``TextualNamespace/textDecorations(_:)``. When you set
@@ -96,6 +105,26 @@ public final class TextDecorationModel {
   /// new decoration geometry is still being resolved.
   public func hasLoadedFragment(at sourceOffset: Int) -> Bool {
     buckets.values.contains { $0.sourceRange.contains(sourceOffset) }
+  }
+
+  /// Returns the topmost loaded line with a positive-area intersection with `viewport`.
+  /// Pass the viewport in the model coordinate space, as for ``frames``.
+  public func firstVisibleLine(in viewport: CGRect) -> TextViewportLine? {
+    guard !viewport.isEmpty else { return nil }
+    return buckets.values.lazy.compactMap {
+      $0.currentViewportGeometry?.firstVisibleLine(in: viewport)
+    }.min {
+      if $0.frame.minY == $1.frame.minY { return $0.sourceOffset < $1.sourceOffset }
+      return $0.frame.minY < $1.frame.minY
+    }
+  }
+
+  /// Returns the loaded line containing a UTF-16 source offset in the current layout.
+  public func line(at sourceOffset: Int) -> TextViewportLine? {
+    for bucket in buckets.values where bucket.sourceRange.contains(sourceOffset) {
+      if let line = bucket.currentViewportGeometry?.line(at: sourceOffset) { return line }
+    }
+    return nil
   }
 
   /// Reports the combined applied decorations after a native layer update.
@@ -148,8 +177,8 @@ public final class TextDecorationModel {
 
   /// Creates a model.
   ///
-  /// - Parameter coordinateSpace: The coordinate space for ``frames``, usually the content of
-  ///   the host scroll view. When `nil`, frames use the global coordinate space.
+  /// - Parameter coordinateSpace: The coordinate space for decoration and line frames, usually
+  ///   the content of the host scroll view. When `nil`, frames use the global coordinate space.
   public init(coordinateSpace: NamedCoordinateSpace? = nil) {
     self.coordinateSpace = coordinateSpace
   }
@@ -260,8 +289,14 @@ public final class TextDecorationModel {
 final class TextDecorationBucket {
   var decorations: [TextDecoration] = []
   @ObservationIgnored var sourceRange: Range<Int> = 0..<0
-  @ObservationIgnored var revealOwner: ObjectIdentifier?
+  @ObservationIgnored var layerOwner: ObjectIdentifier?
   @ObservationIgnored var revealHorizontally: ((TextDecoration.ID) -> Bool)?
+  @ObservationIgnored var viewportGeometry: TextViewportGeometry?
+
+  var currentViewportGeometry: TextViewportGeometry? {
+    guard let viewportGeometry, viewportGeometry.sourceRange == sourceRange else { return nil }
+    return viewportGeometry
+  }
 }
 
 extension EnvironmentValues {
