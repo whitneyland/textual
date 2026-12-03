@@ -45,6 +45,27 @@
 
       return lowerBound..<max(lowerBound, upperBound)
     }
+
+    func sourceRange(visibleIn rectangle: CGRect) -> Range<Int>? {
+      var lower: Int?
+      var upper: Int?
+      for layout in layouts where layout.frame.intersects(rectangle) {
+        guard let map = layout.sourceMap, !(layout is StandaloneAttachmentLayout) else { continue }
+        let local = rectangle.offsetBy(dx: -layout.origin.x, dy: -layout.origin.y)
+        for line in layout.lines where line.typographicBounds.intersects(local) {
+          for run in line.runs where run.typographicBounds.intersects(local) {
+            for slice in run.slices where slice.typographicBounds.intersects(local) {
+              let source = map.sourceRange(forLayoutRange: slice.characterRange)
+              guard !source.isEmpty else { continue }
+              lower = min(lower ?? source.lowerBound, source.lowerBound)
+              upper = max(upper ?? source.upperBound, source.upperBound)
+            }
+          }
+        }
+      }
+      guard let lower, let upper else { return nil }
+      return lower..<upper
+    }
   }
 
   extension TextLayout {

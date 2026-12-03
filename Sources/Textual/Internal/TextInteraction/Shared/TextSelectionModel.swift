@@ -110,6 +110,10 @@
     func sourceRange(for range: TextRange) -> Range<Int>? {
       layoutCollection.sourceRange(for: range)
     }
+
+    func sourceRange(visibleIn rectangle: CGRect) -> Range<Int>? {
+      layoutCollection.sourceRange(visibleIn: rectangle)
+    }
   }
 
   extension TextSelectionModel {

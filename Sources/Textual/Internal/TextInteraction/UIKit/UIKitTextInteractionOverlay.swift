@@ -27,6 +27,7 @@
       )
       view.textTapAction = context.environment.textTapAction
       view.selectionActions = context.environment.textSelectionActions
+      view.sourceViewport = context.environment.textSourceViewport
       return view
     }
 
@@ -36,6 +37,7 @@
       uiView.openURL = context.environment.openURL
       uiView.textTapAction = context.environment.textTapAction
       uiView.selectionActions = context.environment.textSelectionActions
+      uiView.sourceViewport = context.environment.textSourceViewport
     }
   }
 #endif
