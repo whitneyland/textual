@@ -12,7 +12,9 @@
   extension TextLayoutCollection {
     /// The source range at a point, or `nil` when the point is outside the content.
     /// When requested, inline objects are excluded. Standalone attachments remain tappable.
-    func sourceRange(at point: CGPoint, excludingObjects: Bool = false) -> Range<Int>? {
+    func sourceRange(
+      at point: CGPoint, excludingObjects: Bool = false, includingLineGaps: Bool = false
+    ) -> Range<Int>? {
       guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
         return nil
       }
@@ -22,7 +24,9 @@
         y: point.y - layout.origin.y
       )
 
-      return layout.sourceRange(at: localPoint, excludingObjects: excludingObjects)
+      return layout.sourceRange(
+        at: localPoint, excludingObjects: excludingObjects, includingLineGaps: includingLineGaps
+      )
     }
 
     /// The source range of a selection range.
@@ -70,7 +74,9 @@
 
   extension TextLayout {
     /// The source range of the character at a layout-local point.
-    func sourceRange(at localPoint: CGPoint, excludingObjects: Bool = false) -> Range<Int>? {
+    func sourceRange(
+      at localPoint: CGPoint, excludingObjects: Bool = false, includingLineGaps: Bool = false
+    ) -> Range<Int>? {
       guard let sourceMap else {
         return nil
       }
@@ -78,17 +84,61 @@
       for line in lines where line.typographicBounds.contains(localPoint) {
         for run in line.runs {
           for slice in run.slices where slice.typographicBounds.contains(localPoint) {
-            if excludingObjects, !(self is StandaloneAttachmentLayout),
-               slice.characterRange.lowerBound < attributedString.length,
-               let attachment = attributedString.attribute(.textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment,
-               case .object = attachment.selectionStyle { return nil }
-            let sourceRange = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
-            return sourceRange.isEmpty ? nil : sourceRange
+            return sourceRange(for: slice, using: sourceMap, excludingObjects: excludingObjects)
           }
         }
       }
 
+      guard includingLineGaps else { return nil }
+      // Only bridge adjacent lines within this text fragment. Paragraph spacing belongs to the page.
+      for (upper, lower) in zip(lines, lines.dropFirst()) {
+        let top = upper.typographicBounds.maxY
+        let bottom = lower.typographicBounds.minY
+        guard localPoint.y >= top, localPoint.y < bottom else { continue }
+        guard let upperSlice = nearestTextSlice(on: upper, atX: localPoint.x),
+              let lowerSlice = nearestTextSlice(on: lower, atX: localPoint.x) else { return nil }
+        let slice = localPoint.y <= (top + bottom) / 2 ? upperSlice : lowerSlice
+        return sourceRange(for: slice, using: sourceMap, excludingObjects: excludingObjects)
+      }
       return nil
+    }
+
+    /// Find the closest character inside the line's horizontal span, ignoring spaces at either end.
+    private func nearestTextSlice(on line: any TextLine, atX x: CGFloat) -> (any TextRunSlice)? {
+      let text = attributedString.string as NSString
+      let nonWhitespace = CharacterSet.whitespacesAndNewlines.inverted
+      var left = CGFloat.infinity
+      var right = -CGFloat.infinity
+      var nearest: (any TextRunSlice)?
+      var shortestDistance = CGFloat.infinity
+      for run in line.runs {
+        for slice in run.slices {
+          let rect = slice.typographicBounds
+          let range = NSRange(slice.characterRange)
+          guard rect.width > 0, NSMaxRange(range) <= text.length,
+                text.rangeOfCharacter(from: nonWhitespace, options: [], range: range).location != NSNotFound
+          else { continue }
+          left = min(left, rect.minX)
+          right = max(right, rect.maxX)
+          let distance = max(rect.minX - x, x - rect.maxX, 0)
+          if distance < shortestDistance {
+            shortestDistance = distance
+            nearest = slice
+          }
+        }
+      }
+      return x >= left && x < right ? nearest : nil
+    }
+
+    private func sourceRange(
+      for slice: any TextRunSlice, using sourceMap: TextSourceMap, excludingObjects: Bool
+    ) -> Range<Int>? {
+      if excludingObjects, !(self is StandaloneAttachmentLayout),
+         slice.characterRange.lowerBound < attributedString.length,
+         let attachment = attributedString.attribute(.textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment,
+         case .object = attachment.selectionStyle { return nil }
+      let range = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
+      return range.isEmpty ? nil : range
     }
   }
 #endif
