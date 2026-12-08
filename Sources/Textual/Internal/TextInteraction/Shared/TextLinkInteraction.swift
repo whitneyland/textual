@@ -65,7 +65,7 @@ struct TextLinkInteraction: ViewModifier {
           let textTapAction,
           !textSelection.allowsSelection,
           let sourceRange = LiveTextLayout(base: layout, origin: .zero)
-            .sourceRange(at: localPoint, excludingObjects: true)
+            .sourceRange(at: localPoint, excludingObjects: true, includingLineGaps: true)
         else {
           return
         }
