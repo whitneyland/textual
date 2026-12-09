@@ -24,6 +24,21 @@ struct LargeTableFixTests {
     #expect(layout.evenRowBounds == [layout.rowBounds(0), layout.rowBounds(2)])
   }
 
+  @Test func firstRowIsAHeaderOnlyWhenTheTableHasAHeaderRow() {
+    typealias Identifier = StructuredText.TableCell.Identifier
+    let frame = CGRect(x: 0, y: 0, width: 100, height: 20)
+    let plain = StructuredText.TableLayout([
+      Identifier(row: 0, column: 0, sourceRow: 0, isHeader: false): frame,
+      Identifier(row: 1, column: 0, sourceRow: 1, isHeader: false): frame.offsetBy(dx: 0, dy: 21),
+    ])
+    #expect(!plain.isHeaderRow(0) && !plain.isHeaderRow(1))
+    let headed = StructuredText.TableLayout([
+      Identifier(row: 0, column: 0, sourceRow: 0, isHeader: true): frame,
+      Identifier(row: 1, column: 0, sourceRow: 1, isHeader: false): frame.offsetBy(dx: 0, dy: 21),
+    ])
+    #expect(headed.isHeaderRow(0) && !headed.isHeaderRow(1))
+  }
+
   @Test func staleMeasurementsCannotRestoreOldFontMinimums() {
     let state = LargeTableScrollState()
     let normal = LargeTableSizingContext(text: TextEnvironmentValues(), weights: [3, 40, 6], spacing: 1)

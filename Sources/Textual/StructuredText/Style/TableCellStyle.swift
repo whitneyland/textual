@@ -19,6 +19,8 @@ extension StructuredText {
     public let row: Int
     /// The column index of the cell.
     public let column: Int
+    /// True if the cell is in the header row. A table can have no header row.
+    public let isHeader: Bool
   }
 
   /// A style that controls how `StructuredText` renders individual table cells.

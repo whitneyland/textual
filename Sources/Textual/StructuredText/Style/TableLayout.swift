@@ -35,7 +35,11 @@ extension StructuredText {
     /// The row index in the original table for a section-local row. The header has index zero.
     public func sourceRowIndex(for row: Int) -> Int { sourceRows[row] }
 
+    /// True if the section-local row is the header row. A table can have no header row.
+    public func isHeaderRow(_ row: Int) -> Bool { headerRows[row] }
+
     private let sourceRows: [Int]
+    private let headerRows: [Bool]
     private let rows: [Row]
     private let columns: [Column]
 
@@ -57,11 +61,13 @@ extension StructuredText {
       )
 
       var sourceRows = Array(0..<rowCount)
+      var headerRows = Array(repeating: false, count: rowCount)
       for (identifier, bounds) in cellBounds {
         let row = identifier.row
         let column = identifier.column
 
         sourceRows[row] = identifier.sourceRow
+        headerRows[row] = identifier.isHeader
         rows[row].minY = min(rows[row].minY, bounds.minY)
         rows[row].height = max(rows[row].height, bounds.height)
 
@@ -70,6 +76,7 @@ extension StructuredText {
       }
 
       self.sourceRows = sourceRows
+      self.headerRows = headerRows
       self.rows = rows
       self.columns = columns
       self.bounds = cellBounds.values.reduce(CGRect.null, CGRectUnion)

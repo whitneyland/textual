@@ -7,9 +7,12 @@ extension StructuredText {
     private let content: AttributedSubstring
     private let identifier: TableCell.Identifier
 
-    init(_ content: AttributedSubstring, row: Int, column: Int, sourceRow: Int? = nil) {
+    init(
+      _ content: AttributedSubstring, row: Int, column: Int, sourceRow: Int? = nil,
+      isHeader: Bool? = nil
+    ) {
       self.content = content
-      self.identifier = .init(row: row, column: column, sourceRow: sourceRow)
+      self.identifier = .init(row: row, column: column, sourceRow: sourceRow, isHeader: isHeader)
     }
 
     var body: some View {
@@ -17,7 +20,8 @@ extension StructuredText {
         label: .init(label),
         indentationLevel: indentationLevel,
         row: identifier.sourceRow,
-        column: identifier.column
+        column: identifier.column,
+        isHeader: identifier.isHeader
       )
       let resolvedStyle =
         tableCellStyle
@@ -67,11 +71,13 @@ extension StructuredText.TableCell {
     let row: Int
     let column: Int
     let sourceRow: Int
+    let isHeader: Bool
 
-    init(row: Int, column: Int, sourceRow: Int? = nil) {
+    init(row: Int, column: Int, sourceRow: Int? = nil, isHeader: Bool? = nil) {
       self.row = row
       self.column = column
       self.sourceRow = sourceRow ?? row
+      self.isHeader = isHeader ?? (self.sourceRow == 0)
     }
   }
 
