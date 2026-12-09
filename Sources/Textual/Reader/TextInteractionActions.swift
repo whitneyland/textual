@@ -38,6 +38,7 @@ public struct TextSelectionAction: Identifiable, Sendable {
   public let title: String
   public let systemImage: String?
   public let clearsSelection: Bool
+  let isAvailable: (@MainActor @Sendable (Range<Int>) -> Bool)?
   let handler: @MainActor @Sendable (Range<Int>) -> Void
 
   /// Creates a selection action.
@@ -47,6 +48,8 @@ public struct TextSelectionAction: Identifiable, Sendable {
   ///   - title: The menu title.
   ///   - systemImage: An optional SF Symbol name.
   ///   - clearsSelection: Clears the current text selection before the action runs.
+  ///   - isAvailable: Decides from the UTF-16 range whether the menu or the accessibility
+  ///     element shows the action. Without it, the action is always shown.
   ///   - handler: Receives the UTF-16 range of the selection, or the focused text fragment
   ///     when invoked as an accessibility action.
   public init(
@@ -54,13 +57,19 @@ public struct TextSelectionAction: Identifiable, Sendable {
     title: String,
     systemImage: String? = nil,
     clearsSelection: Bool = false,
+    isAvailable: (@MainActor @Sendable (Range<Int>) -> Bool)? = nil,
     handler: @escaping @MainActor @Sendable (Range<Int>) -> Void
   ) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
     self.clearsSelection = clearsSelection
+    self.isAvailable = isAvailable
     self.handler = handler
+  }
+
+  @MainActor func isAvailable(for range: Range<Int>) -> Bool {
+    isAvailable?(range) ?? true
   }
 }
 
@@ -122,9 +131,10 @@ extension TextualNamespace where Base: View {
   /// action, a tap on an inline object attachment does nothing. Standalone attachments report
   /// their taps through ``onTextTap(perform:)``.
   ///
-  /// With `accessibilityActionName`, the text that contains an unlinked inline object attachment
-  /// gets one accessibility action for each attachment that has a name. The closure receives the
-  /// source range of the attachment. The action calls `action` with the same range as a tap.
+  /// With `accessibilityActionName`, the text that contains an inline object attachment gets one
+  /// accessibility action for each attachment that has a name. This includes an attachment in a
+  /// link, which a tap does not report. The closure receives the source range of the attachment.
+  /// The action calls `action` with the same range as a tap.
   @MainActor public func onAttachmentTap(
     accessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil,
     perform action: @escaping @MainActor @Sendable (TextTap) -> Void

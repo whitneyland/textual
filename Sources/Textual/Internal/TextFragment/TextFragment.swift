@@ -66,7 +66,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
       .accessibilityActions {
         if let range = sourceMap?.sourceRange, !range.isEmpty {
-          ForEach(selectionActions) { action in
+          ForEach(selectionActions.filter { $0.isAvailable(for: range) }) { action in
             Button(action.title) { action.handler(range) }
           }
         }
@@ -80,11 +80,12 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       }
   }
 
-  /// The source ranges of the unlinked inline object attachments, as a tap reports them.
+  /// The source ranges of the inline object attachments, as a tap reports them. This includes
+  /// attachments in links, which have an accessibility action but no tap action.
   private func objectAttachmentRanges(in sourceMap: TextSourceMap) -> [Range<Int>] {
     let start = sourceMap.sourceRange.lowerBound
     return content.runs.compactMap { run -> Range<Int>? in
-      guard let attachment = run.textual.attachment, run.link == nil,
+      guard let attachment = run.textual.attachment,
         case .object = attachment.selectionStyle
       else { return nil }
       let local = NSRange(run.range, in: content)
