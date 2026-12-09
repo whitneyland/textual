@@ -84,15 +84,17 @@ extension StructuredText {
     }
 
     private var marker: some View {
-      AnyView(
-        orderedListMarker.resolve(
-          configuration: .init(
-            indentationLevel: indentationLevel,
-            ordinal: ordinal
+      (content.listMarkerType(for: intent)?.marker(
+        ordinal: ordinal, indentationLevel: indentationLevel)
+        ?? AnyView(
+          orderedListMarker.resolve(
+            configuration: .init(
+              indentationLevel: indentationLevel,
+              ordinal: ordinal
+            )
           )
-        )
-      )
-      .background {
+        ))
+        .background {
         // Propagate the marker width
         GeometryReader { proxy in
           Color.clear

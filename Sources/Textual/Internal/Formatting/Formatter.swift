@@ -57,6 +57,7 @@ extension Formatter {
     let ordinal: Int
     let blocks: [BlockNode]
     let hidesMarker: Bool
+    var markerType: AttributeScopes.TextualAttributes.ListMarkerType?
   }
 
   struct TableRow: Hashable {
@@ -302,7 +303,8 @@ extension Formatter.Block.Container {
       return .init(
         ordinal: ordinal,
         blocks: container.children.compactMap(\.blockNode),
-        hidesMarker: block.firstLeaf?.attributedString.hidesListMarker(for: block.intentType) == true
+        hidesMarker: block.firstLeaf?.attributedString.hidesListMarker(for: block.intentType) == true,
+        markerType: block.firstLeaf?.attributedString.listMarkerType(for: block.intentType)
       )
     }
   }

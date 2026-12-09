@@ -107,6 +107,44 @@ extension StructuredText.OrderedListMarker where Self == StructuredText.MapOrdin
   }
 }
 
+// MARK: - Marker types
+
+extension AttributeScopes.TextualAttributes.ListMarkerType {
+  /// The marker text of an item with this type, or `nil` for a symbol.
+  func text(ordinal: Int) -> String? {
+    switch self {
+    case .decimal: "\(ordinal)"
+    case .lowerAlpha: ordinal.lowerAlpha
+    case .upperAlpha: ordinal.upperAlpha
+    case .lowerRoman: ordinal.roman().lowercased()
+    case .upperRoman: ordinal.roman()
+    case .disc, .circle, .square: nil
+    }
+  }
+
+  /// The marker view of an item with this type.
+  @MainActor func marker(ordinal: Int, indentationLevel: Int) -> AnyView {
+    let type = self
+    let ordered = StructuredText.OrderedListMarkerConfiguration(
+      indentationLevel: indentationLevel, ordinal: ordinal)
+    let unordered = StructuredText.UnorderedListMarkerConfiguration(
+      indentationLevel: indentationLevel)
+    switch self {
+    case .decimal:
+      return AnyView(StructuredText.DecimalListMarker().resolve(configuration: ordered))
+    case .lowerAlpha, .upperAlpha, .lowerRoman, .upperRoman:
+      let marker = StructuredText.MapOrdinalListMarker { type.text(ordinal: $0) ?? "\($0)" }
+      return AnyView(marker.resolve(configuration: ordered))
+    case .disc:
+      return AnyView(StructuredText.SymbolListMarker.disc.resolve(configuration: unordered))
+    case .circle:
+      return AnyView(StructuredText.SymbolListMarker.circle.resolve(configuration: unordered))
+    case .square:
+      return AnyView(StructuredText.SymbolListMarker.square.resolve(configuration: unordered))
+    }
+  }
+}
+
 // MARK: - Helpers
 
 extension Int {

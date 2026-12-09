@@ -108,6 +108,20 @@ extension AttributeScopes {
       public static let name = "Textual.HiddenListMarkerIdentities"
     }
 
+    /// A marker type that a document gives to one list item.
+    public enum ListMarkerType: String, Codable, Sendable {
+      case decimal, lowerAlpha, upperAlpha, lowerRoman, upperRoman
+      case disc, circle, square
+    }
+
+    /// Stores the marker types of list items by presentation intent identity.
+    ///
+    /// An item with no entry uses the marker of the environment.
+    public enum ListMarkerTypesAttribute: CodableAttributedStringKey {
+      public typealias Value = [Int: ListMarkerType]
+      public static let name = "Textual.ListMarkerTypes"
+    }
+
     public enum DescriptionListRole: String, Codable, Sendable {
       case term, value
     }
@@ -134,6 +148,7 @@ extension AttributeScopes {
     public let paragraphLayout: ParagraphLayoutAttribute
     public let inlineTypography: InlineTypographyAttribute
     public let hiddenListMarkerIdentities: HiddenListMarkerIdentitiesAttribute
+    public let listMarkerTypes: ListMarkerTypesAttribute
     public let descriptionListRole: DescriptionListRoleAttribute
     public let descriptionListDepth: DescriptionListDepthAttribute
     public let descriptionListBlockDepths: DescriptionListBlockDepthsAttribute

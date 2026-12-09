@@ -101,13 +101,18 @@ extension Formatter.ListItem {
   fileprivate func renderOrderedPlainText(indentationLevel: Int) -> String {
     let text = blocks
       .renderPlainText(indentationLevel: indentationLevel, tightSpacing: true)
-    return hidesMarker ? text : text.prefixed(with: "\(ordinal). ", indentationLevel: indentationLevel)
+    return hidesMarker ? text : text.prefixed(with: marker(default: "\(ordinal). "), indentationLevel: indentationLevel)
   }
 
   fileprivate func renderUnorderedPlainText(indentationLevel: Int) -> String {
     let text = blocks
       .renderPlainText(indentationLevel: indentationLevel, tightSpacing: true)
-    return hidesMarker ? text : text.prefixed(with: "• ", indentationLevel: indentationLevel)
+    return hidesMarker ? text : text.prefixed(with: marker(default: "• "), indentationLevel: indentationLevel)
+  }
+
+  private func marker(default defaultMarker: String) -> String {
+    guard let markerType else { return defaultMarker }
+    return markerType.text(ordinal: ordinal).map { "\($0). " } ?? "• "
   }
 }
 
