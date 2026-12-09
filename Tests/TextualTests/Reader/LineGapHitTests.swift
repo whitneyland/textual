@@ -83,6 +83,23 @@
       #expect(layout.sourceRange(at: imagePoint) == 21..<22)
       #expect(layout.sourceRange(at: imagePoint, excludingObjects: true, includingLineGaps: true) == nil)
       #expect(layout.sourceRange(at: gapPoint, excludingObjects: true, includingLineGaps: true) == nil)
+      #expect(layout.objectAttachmentSourceRange(at: imagePoint) == 21..<22)
+      #expect(LayoutCollection(layouts: [layout]).objectAttachmentSourceRange(at: layout.globalPoint(imagePoint)) == 21..<22)
+      #expect(layout.objectAttachmentSourceRange(at: gapPoint) == nil)
+      #expect(layout.objectAttachmentSourceRange(at: CGPoint(x: 35, y: upper.typographicBounds.midY)) == nil)
+    }
+
+    @Test func aLinkedInlineImageIsNotAnAttachmentTap() throws {
+      let data = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))
+      let decoded = Textual.Image(data: data)
+      let image = try #require(decoded)
+      let attachment = AnyAttachment(erasing: ImageAttachment(image: image, text: "Image"))
+      let text = NSMutableAttributedString(string: "\u{FFFC}")
+      text.addAttribute(.textual.attachment, value: attachment, range: NSRange(0..<1))
+      let url = try #require(URL(string: "https://example.com"))
+      let line = Self.makeLine(x: 20, y: 0, width: 40, range: 0..<1, url: url)
+      let layout = MappedLayout(text, lines: [line])
+      #expect(layout.objectAttachmentSourceRange(at: CGPoint(x: 35, y: 10)) == nil)
     }
 
     private static func makeLine(

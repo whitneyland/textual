@@ -33,6 +33,7 @@ struct StandaloneAttachment: View {
     interactiveView(sourceRange: range)
       .accessibilityElement(children: .combine)
       .modifier(FragmentAccessibilityFocus(range: range))
+      .modifier(StandaloneAttachmentActivation(action: content.link == nil ? textTapAction : nil, range: range))
       .accessibilityActions {
         ForEach(selectionActions) { action in
           Button(action.title) { action.handler(range) }
@@ -84,6 +85,25 @@ struct StandaloneAttachment: View {
     #else
       false
     #endif
+  }
+}
+
+/// With assistive technologies, activating an unlinked standalone attachment reports the same tap as a touch.
+///
+/// The default action alone makes SwiftUI report the attachment as a button. The attachment keeps
+/// the traits of its content instead, so an image stays an image.
+private struct StandaloneAttachmentActivation: ViewModifier {
+  let action: TextTapAction?
+  let range: Range<Int>
+
+  func body(content: Content) -> some View {
+    if let action {
+      content
+        .accessibilityAction { action(TextTap(sourceRange: range)) }
+        .accessibilityRemoveTraits(.isButton)
+    } else {
+      content
+    }
   }
 }
 

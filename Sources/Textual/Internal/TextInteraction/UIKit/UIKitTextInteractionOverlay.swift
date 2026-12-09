@@ -26,6 +26,7 @@
         openURL: context.environment.openURL
       )
       view.textTapAction = context.environment.textTapAction
+      view.attachmentTapAction = context.environment.attachmentTapAction
       view.selectionActions = context.environment.textSelectionActions
       view.sourceViewport = context.environment.textSourceViewport
       return view
@@ -36,6 +37,7 @@
       uiView.exclusionRects = overflowFrames
       uiView.openURL = context.environment.openURL
       uiView.textTapAction = context.environment.textTapAction
+      uiView.attachmentTapAction = context.environment.attachmentTapAction
       uiView.selectionActions = context.environment.textSelectionActions
       uiView.sourceViewport = context.environment.textSourceViewport
     }

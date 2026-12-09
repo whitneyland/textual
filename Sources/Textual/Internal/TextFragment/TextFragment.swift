@@ -29,6 +29,8 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textEnvironment) private var textEnvironment
   @Environment(\.textualSourceOffset) private var sourceOffset
   @Environment(\.textSelectionActions) private var selectionActions
+  @Environment(\.attachmentTapAction) private var attachmentTapAction
+  @Environment(\.attachmentAccessibilityActionName) private var attachmentActionName
   @State private var textBuilder: TextBuilder?
 
   private let content: Content
@@ -68,7 +70,30 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
             Button(action.title) { action.handler(range) }
           }
         }
+        if let attachmentTapAction, let attachmentActionName, let sourceMap {
+          ForEach(objectAttachmentRanges(in: sourceMap), id: \.lowerBound) { range in
+            if let name = attachmentActionName(range) {
+              Button(name) { attachmentTapAction(TextTap(sourceRange: range)) }
+            }
+          }
+        }
       }
+  }
+
+  /// The source ranges of the unlinked inline object attachments, as a tap reports them.
+  private func objectAttachmentRanges(in sourceMap: TextSourceMap) -> [Range<Int>] {
+    let start = sourceMap.sourceRange.lowerBound
+    return content.runs.compactMap { run -> Range<Int>? in
+      guard let attachment = run.textual.attachment, run.link == nil,
+        case .object = attachment.selectionStyle
+      else { return nil }
+      let local = NSRange(run.range, in: content)
+      let range = (start + local.location)..<(start + local.location + local.length)
+      // Each attachment lays out as one placeholder character. Another result means the
+      // fragment does not keep its source offsets.
+      guard sourceMap.layoutRange(forSourceRange: range)?.count == 1 else { return nil }
+      return range
+    }
   }
 
   private func sourceMap(builder: TextBuilder) -> TextSourceMap? {

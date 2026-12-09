@@ -86,6 +86,8 @@ public struct TextSelectionAction: Identifiable, Sendable {
 extension EnvironmentValues {
   @Entry var textAccessibilityFocus: TextAccessibilityFocus? = nil
   @Entry var textTapAction: TextTapAction? = nil
+  @Entry var attachmentTapAction: TextTapAction? = nil
+  @Entry var attachmentAccessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil
   @Entry var textSelectionActions: [TextSelectionAction] = []
 }
 
@@ -110,6 +112,25 @@ extension TextualNamespace where Base: View {
     perform action: @escaping @MainActor @Sendable (TextTap) -> Void
   ) -> some View {
     base.environment(\.textTapAction, TextTapAction(action))
+  }
+
+  /// Calls an action when the user taps an inline object attachment, such as an image in a line
+  /// of text or a table cell.
+  ///
+  /// The action receives the source range of the attachment. Links keep their own action. A tap
+  /// while text is selected clears the selection and does not call the action. Without this
+  /// action, a tap on an inline object attachment does nothing. Standalone attachments report
+  /// their taps through ``onTextTap(perform:)``.
+  ///
+  /// With `accessibilityActionName`, the text that contains an unlinked inline object attachment
+  /// gets one accessibility action for each attachment that has a name. The closure receives the
+  /// source range of the attachment. The action calls `action` with the same range as a tap.
+  @MainActor public func onAttachmentTap(
+    accessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil,
+    perform action: @escaping @MainActor @Sendable (TextTap) -> Void
+  ) -> some View {
+    base.environment(\.attachmentTapAction, TextTapAction(action))
+      .environment(\.attachmentAccessibilityActionName, accessibilityActionName)
   }
 
   /// Adds actions to the edit menu of a text selection.
