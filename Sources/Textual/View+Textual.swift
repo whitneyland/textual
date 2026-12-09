@@ -115,6 +115,14 @@ extension TextualNamespace where Base: View {
     }
   }
 
+  /// Limits the width of a table in a custom table style.
+  ///
+  /// The table gets its ideal width, to a maximum of `maxWidth`. A table whose columns need
+  /// more width for their longest words gets that width, so a line does not break inside a word.
+  public func tableWidth(max maxWidth: CGFloat?) -> some View {
+    TableWidthLimit(maxWidth: maxWidth) { base }
+  }
+
   /// Sets the spacing used between list items in ``StructuredText``.
   public func listItemSpacing(
     _ listItemSpacing: FontScaled<StructuredText.BlockSpacing>

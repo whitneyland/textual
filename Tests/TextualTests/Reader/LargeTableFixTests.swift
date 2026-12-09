@@ -68,6 +68,33 @@ struct LargeTableFixTests {
   }
 }
 
+@Suite struct TableWordWidthTests {
+  @Test func wordsOnLinesBreaksWhereALineCanBreak() {
+    func words(_ text: String, limit: Int = 20) -> [String] {
+      String(AttributedString(text).wordsOnLines(limit: limit).characters).split(separator: "\n").map(String.init)
+    }
+    #expect(words("House of  Representatives (%)") == ["House", "of", "Representatives", "(%)"])
+    #expect(words("State/Territory/national") == ["State/", "Territory/", "national"])
+    #expect(words("self-government 1914–18") == ["self-", "government", "1914–", "18"])
+    // A no-break space keeps its words together.
+    #expect(words("Dr.\u{a0}Livesey said") == ["Dr.\u{a0}Livesey", "said"])
+    // A line can break between ideographs.
+    #expect(words("東京都 abc") == ["東", "京", "都", "abc"])
+    // A very long word has no protection.
+    #expect(words("abcdefghij", limit: 4) == ["abcd"])
+  }
+
+  @Test func wordsOnLinesKeepsTheAttributesOfEachRun() {
+    var text = AttributedString("plain ")
+    var bold = AttributedString("bold words")
+    bold.inlinePresentationIntent = .stronglyEmphasized
+    text.append(bold)
+    let lines = text.wordsOnLines()
+    #expect(String(lines.characters) == "plain\nbold\nwords")
+    #expect(lines.runs.map { $0.inlinePresentationIntent == .stronglyEmphasized } == [false, true])
+  }
+}
+
 #if TEXTUAL_ENABLE_TEXT_SELECTION && os(iOS) && !targetEnvironment(macCatalyst)
 import UIKit
 
@@ -163,6 +190,51 @@ struct RenderedLargeTableFixTests {
     #expect(layouts.count == 8)
     #expect(try origin("two") == origin("four"))
     #expect(try origin("two") == origin("Detail"))
+  }
+
+  struct LimitedTable: StructuredText.TableStyle {
+    let box: RenderedLayouts.Box
+    func makeBody(configuration: Configuration) -> some View {
+      // A horizontal scroll view gives the table its ideal width, as `Overflow` does.
+      ScrollView(.horizontal) {
+        StructuredText.DefaultTableStyle().makeBody(configuration: configuration)
+          .fixedSize(horizontal: false, vertical: true)
+          .textual.tableWidth(max: 300)
+          .overlayTextLayoutCollection { collection in
+            box.collection = collection
+            return Color.clear
+          }
+      }
+    }
+  }
+
+  @Test func narrowColumnsKeepWordsWhole() async throws {
+    let markdown = """
+      | Year | State/Territory/national | House of Representatives | Seats won | Senate | Comment |
+      | --- | --- | --- | --- | --- | --- |
+      | 2022 | Federal | 12.2 | 4 | 10.5 | A long comment with several words that gives this table more than its maximum width |
+      """
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+    let box = RenderedLayouts.Box()
+    let host = try await RenderedLayouts.host(StructuredText(parsed: document)
+      .textual.textSelection(.enabled).textual.tableStyle(LimitedTable(box: box)).frame(width: 375))
+    defer { _ = host }
+    try await RenderedLayouts.settle(host)
+    let layouts = try #require(box.collection).layouts
+    func frame(_ text: String) throws -> CGRect {
+      let layout = try #require(layouts.first { $0.attributedString.string == text })
+      return layout.frame.offsetBy(dx: layout.origin.x, dy: layout.origin.y)
+    }
+    let line = try frame("2022").height
+    // Each word is on one line. A heading has one line for each of its words, or fewer.
+    // Four lines with their line spacing are more than five times the height of one line.
+    for word in ["Year", "Federal", "Senate"] {
+      #expect(try frame(word).height == line, "\(word)")
+    }
+    #expect(try frame("House of Representatives").height < line * 4.5)
+    #expect(try frame("State/Territory/national").height < line * 4.5)
+    // The table has the width that its words need, which is more than the limit.
+    #expect(try frame("Comment").maxX > 300)
   }
 
   @Test func firstTableHeaderIsStillRowZero() async throws {

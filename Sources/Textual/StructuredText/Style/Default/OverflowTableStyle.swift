@@ -23,7 +23,7 @@ extension StructuredText {
         }
         configuration.label
           .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: maxWidth, alignment: .leading)
+          .textual.tableWidth(max: maxWidth)
           .textual.tableOverlay { layout in
             Canvas { context, _ in
               for divider in layout.dividers() {
