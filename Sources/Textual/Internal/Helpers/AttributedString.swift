@@ -6,6 +6,13 @@ extension AttributedStringProtocol {
     return runs.first?.textual.hiddenListMarkerIdentities?.contains(intent.identity) == true
   }
 
+  func listMarkerType(
+    for intent: PresentationIntent.IntentType?
+  ) -> AttributeScopes.TextualAttributes.ListMarkerType? {
+    guard let intent else { return nil }
+    return runs.first?.textual.listMarkerTypes?[intent.identity]
+  }
+
   func descriptionListIndentation(for intent: PresentationIntent.IntentType?) -> Int? {
     guard let attributes = runs.first?.textual else { return nil }
     switch intent?.kind {

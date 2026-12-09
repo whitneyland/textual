@@ -26,7 +26,7 @@ extension StructuredText {
           [identifier: anchor]
         }
 
-      AnyView(resolvedStyle)
+      FiniteCellSize { AnyView(resolvedStyle) }
     }
 
     private var label: some View {
@@ -38,6 +38,27 @@ extension StructuredText {
     private var indentationLevel: Int {
       content.presentationIntent?.indentationLevel ?? 0
     }
+  }
+}
+
+/// Keeps the size of a table cell finite.
+///
+/// A grid proposes an unbounded width to measure a column. Text that is not leading-aligned and
+/// has a forced line break then reports an infinite width, which is not a valid layout size.
+/// The same text reports its natural width for a finite proposal.
+private struct FiniteCellSize: Layout {
+  private static let widthLimit: CGFloat = 100_000
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let cell = subviews.first else { return .zero }
+    let size = cell.sizeThatFits(proposal)
+    if size.width.isFinite, size.height.isFinite { return size }
+    let height = proposal.height.flatMap { $0.isFinite ? $0 : nil }
+    return cell.sizeThatFits(ProposedViewSize(width: Self.widthLimit, height: height))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
   }
 }
 

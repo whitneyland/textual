@@ -167,6 +167,46 @@ struct PlainTextFormatterTests {
     )
   }
 
+  @Test func listMarkerTypes() {
+    typealias MarkerType = AttributeScopes.TextualAttributes.ListMarkerType
+    func item(_ text: String, ordinal: Int, identity: Int, list: PresentationIntent, type: MarkerType?)
+      -> AttributedString
+    {
+      let item = PresentationIntent(.listItem(ordinal: ordinal), identity: identity, parent: list)
+      var result = AttributedString(text)
+      result.presentationIntent = .init(.paragraph, identity: identity + 100, parent: item)
+      if let type { result.textual.listMarkerTypes = [identity: type] }
+      return result
+    }
+    let ordered = PresentationIntent(.orderedList, identity: 1)
+    let unordered = PresentationIntent(.unorderedList, identity: 2)
+    let text =
+      item("Letter", ordinal: 2, identity: 10, list: ordered, type: .lowerAlpha)
+      + item("Capital", ordinal: 3, identity: 11, list: ordered, type: .upperAlpha)
+      + item("Numeral", ordinal: 4, identity: 12, list: ordered, type: .lowerRoman)
+      + item("Large numeral", ordinal: 9, identity: 13, list: ordered, type: .upperRoman)
+      + item("Bullet", ordinal: 5, identity: 14, list: ordered, type: .square)
+      + item("Number", ordinal: 6, identity: 15, list: ordered, type: nil)
+      + item("Counted", ordinal: 1, identity: 20, list: unordered, type: .decimal)
+      + item("Plain", ordinal: 2, identity: 21, list: unordered, type: nil)
+
+    #expect(
+      Formatter(text).plainText() == """
+          b. Letter
+          C. Capital
+          iv. Numeral
+          IX. Large numeral
+          • Bullet
+          6. Number
+
+          1. Counted
+          • Plain
+        """)
+    // A letter type has 26 values. A larger ordinal shows as a number.
+    #expect(MarkerType.lowerAlpha.text(ordinal: 27) == "27")
+    #expect(MarkerType.circle.text(ordinal: 1) == nil)
+  }
+
   @Test func simpleBlockQuote() throws {
     // given
     let formatter = try Formatter(

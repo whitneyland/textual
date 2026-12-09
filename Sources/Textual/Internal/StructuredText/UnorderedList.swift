@@ -69,13 +69,22 @@ extension StructuredText {
     }
 
     private var marker: some View {
-      AnyView(
-        unorderedListMarker.resolve(
-          configuration: .init(
-            indentationLevel: indentationLevel
+      content.listMarkerType(for: intent)?.marker(
+        ordinal: ordinal, indentationLevel: indentationLevel)
+        ?? AnyView(
+          unorderedListMarker.resolve(
+            configuration: .init(
+              indentationLevel: indentationLevel
+            )
           )
         )
-      )
+    }
+
+    private var ordinal: Int {
+      guard case .listItem(let ordinal) = intent?.kind else {
+        return 0
+      }
+      return ordinal
     }
 
     private var indentationLevel: Int {

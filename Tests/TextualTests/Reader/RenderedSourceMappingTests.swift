@@ -268,7 +268,8 @@
       #expect(anchor == narrow)
       let first = try #require(model.line(at: sourceOffset))
       #expect(first.frame.midY >= 60)
-      #expect(anchor.frame.minX >= 24)
+      // The host centers the view at a half point. The screen moves the text to its pixel grid.
+      #expect(anchor.frame.minX >= 24 - 0.5)
 
       host.rootView = AnyView(reader(width: 300))
       try await RenderedLayouts.settle(host)
