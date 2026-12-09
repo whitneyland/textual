@@ -39,6 +39,18 @@ struct LargeTableFixTests {
     #expect(headed.isHeaderRow(0) && !headed.isHeaderRow(1))
   }
 
+  @Test func lastColumnWithNoCellsHasNoWidth() throws {
+    let markdown = "| Name | Detail |  |\n| --- | --- | --- |\n| one | two |  |"
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+    let table = try #require(document.blockRuns().first { run in
+      if case .table = run.intent?.kind { return true }
+      return false
+    })
+    let content = document[table.range]
+    let layout = content.largeTableLayout(rows: content.blockRuns(parent: table.intent), columnCount: 3)
+    #expect(layout.columnWeights.count == 2)
+  }
+
   @Test func staleMeasurementsCannotRestoreOldFontMinimums() {
     let state = LargeTableScrollState()
     let normal = LargeTableSizingContext(text: TextEnvironmentValues(), weights: [3, 40, 6], spacing: 1)
@@ -134,6 +146,23 @@ struct RenderedLargeTableFixTests {
     #expect(!originalRows.isEmpty)
     #expect(!rows.values.contains(0))
     #expect(rows.values == Set(originalRows))
+  }
+
+  @Test func rowWithNoLastCellKeepsTheColumnsOfTheTable() async throws {
+    let markdown = "| Name | Detail | Note |\n| --- | --- | --- |\n| one | two |  |\n| three | four | five |"
+    let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+    let box = RenderedLayouts.Box()
+    let host = try await RenderedLayouts.host(StructuredText(parsed: document).textual.largeTableRowThreshold(0)
+      .textual.textSelection(.enabled).textual.tableStyle(CapturingTable(box: box)).frame(width: 375))
+    defer { _ = host }
+    try await RenderedLayouts.settle(host)
+    let layouts = try #require(box.collection).layouts
+    func origin(_ text: String) throws -> CGFloat {
+      try #require(layouts.first { $0.attributedString.string == text }).origin.x
+    }
+    #expect(layouts.count == 8)
+    #expect(try origin("two") == origin("four"))
+    #expect(try origin("two") == origin("Detail"))
   }
 
   @Test func firstTableHeaderIsStillRowZero() async throws {
