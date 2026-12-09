@@ -78,6 +78,9 @@ extension AttributeScopes {
       public let baselineOffset: Double?
       public let underline: Bool?
       public let tabularDigits: Bool?
+      /// True for text that the page does not show. The text keeps its place in the source,
+      /// so selection, search, and speech include it.
+      public let hidden: Bool?
 
       /// A nil `monospaced` value uses the face chosen by the inline style.
       public init(
@@ -86,7 +89,8 @@ extension AttributeScopes {
         monospaced: Bool? = nil,
         baselineOffset: Double? = nil,
         underline: Bool? = nil,
-        tabularDigits: Bool? = nil
+        tabularDigits: Bool? = nil,
+        hidden: Bool? = nil
       ) {
         self.sizeScale = sizeScale
         self.smallCaps = smallCaps
@@ -94,6 +98,7 @@ extension AttributeScopes {
         self.baselineOffset = baselineOffset
         self.underline = underline
         self.tabularDigits = tabularDigits
+        self.hidden = hidden
       }
     }
 

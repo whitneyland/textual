@@ -26,6 +26,15 @@ struct InlineStyleTests {
     #expect(InlineStyle().hashValue != InlineStyle().code(.monospaced, .fontScale(0.8)).hashValue)
   }
 
+  @Test func hiddenTextKeepsItsCharactersAndHasNoColor() {
+    var source = AttributedString("Squire")
+    let letter = source.range(of: "S")!
+    source[letter].textual.inlineTypography = .init(hidden: true)
+    let styled = InlineStyle.default.resolve(source, in: TextEnvironmentValues(font: .system(size: 20)))
+    #expect(String(styled.characters) == "Squire")
+    #expect(styled.runs.map(\.foregroundColor) == [.clear, nil])
+  }
+
   @Test func authoredBaselineAndDecorationsComposeAtTheReaderSize() {
     var source = AttributedString("Line")
     source.inlinePresentationIntent = [.emphasized, .strikethrough]
