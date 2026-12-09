@@ -29,6 +29,17 @@
       )
     }
 
+    /// The source range of the inline object attachment at a point, or `nil` for text, links,
+    /// and standalone attachments.
+    func objectAttachmentSourceRange(at point: CGPoint) -> Range<Int>? {
+      guard let layout = layouts.first(where: { $0.frame.contains(point) }) else {
+        return nil
+      }
+      return layout.objectAttachmentSourceRange(
+        at: CGPoint(x: point.x - layout.origin.x, y: point.y - layout.origin.y)
+      )
+    }
+
     /// The source range of a selection range.
     func sourceRange(for range: TextRange) -> Range<Int>? {
       guard
@@ -103,6 +114,30 @@
       return nil
     }
 
+    /// The source range of the inline object attachment at a layout-local point.
+    func objectAttachmentSourceRange(at localPoint: CGPoint) -> Range<Int>? {
+      guard let sourceMap, !(self is StandaloneAttachmentLayout) else { return nil }
+      for line in lines where line.typographicBounds.contains(localPoint) {
+        for run in line.runs where run.url == nil {
+          for slice in run.slices where slice.typographicBounds.contains(localPoint) {
+            guard isObjectAttachment(slice) else { return nil }
+            let range = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
+            return range.isEmpty ? nil : range
+          }
+        }
+      }
+      return nil
+    }
+
+    private func isObjectAttachment(_ slice: any TextRunSlice) -> Bool {
+      guard slice.characterRange.lowerBound < attributedString.length,
+        let attachment = attributedString.attribute(
+          .textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment
+      else { return false }
+      if case .object = attachment.selectionStyle { return true }
+      return false
+    }
+
     /// Find the closest character inside the line's horizontal span, ignoring spaces at either end.
     private func nearestTextSlice(on line: any TextLine, atX x: CGFloat) -> (any TextRunSlice)? {
       let text = attributedString.string as NSString
@@ -133,10 +168,7 @@
     private func sourceRange(
       for slice: any TextRunSlice, using sourceMap: TextSourceMap, excludingObjects: Bool
     ) -> Range<Int>? {
-      if excludingObjects, !(self is StandaloneAttachmentLayout),
-         slice.characterRange.lowerBound < attributedString.length,
-         let attachment = attributedString.attribute(.textual.attachment, at: slice.characterRange.lowerBound, effectiveRange: nil) as? AnyAttachment,
-         case .object = attachment.selectionStyle { return nil }
+      if excludingObjects, !(self is StandaloneAttachmentLayout), isObjectAttachment(slice) { return nil }
       let range = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
       return range.isEmpty ? nil : range
     }

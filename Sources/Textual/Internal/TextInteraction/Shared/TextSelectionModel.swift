@@ -102,6 +102,10 @@
       layoutCollection.sourceRange(at: point)
     }
 
+    func objectAttachmentSourceRange(at point: CGPoint) -> Range<Int>? {
+      layoutCollection.objectAttachmentSourceRange(at: point)
+    }
+
     func textTapSourceRange(at point: CGPoint) -> Range<Int>? {
       layoutCollection.sourceRange(at: point, excludingObjects: true, includingLineGaps: true)
     }

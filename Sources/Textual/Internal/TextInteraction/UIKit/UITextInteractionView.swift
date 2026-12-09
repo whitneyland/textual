@@ -21,6 +21,7 @@
     var exclusionRects: [CGRect]
     var openURL: OpenURLAction
     var textTapAction: TextTapAction?
+    var attachmentTapAction: TextTapAction?
     var selectionActions: [TextSelectionAction] = []
     weak var sourceViewport: TextSourceViewport? {
       didSet {
@@ -148,6 +149,12 @@
         return
       }
 
+      let inputUptime = (gesture as? SourceTapGestureRecognizer)?.inputUptime
+      if let attachmentTapAction, let sourceRange = model.objectAttachmentSourceRange(at: location) {
+        attachmentTapAction(TextTap(sourceRange: sourceRange, inputUptime: inputUptime))
+        return
+      }
+
       guard
         let textTapAction,
         let sourceRange = model.textTapSourceRange(at: location)
@@ -155,8 +162,7 @@
         return
       }
 
-      textTapAction(TextTap(sourceRange: sourceRange,
-                            inputUptime: (gesture as? SourceTapGestureRecognizer)?.inputUptime))
+      textTapAction(TextTap(sourceRange: sourceRange, inputUptime: inputUptime))
     }
 
     @objc private func share(_ sender: Any?) {
