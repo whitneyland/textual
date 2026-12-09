@@ -35,7 +35,7 @@ struct StandaloneAttachment: View {
       .modifier(FragmentAccessibilityFocus(range: range))
       .modifier(StandaloneAttachmentActivation(action: content.link == nil ? textTapAction : nil, range: range))
       .accessibilityActions {
-        ForEach(selectionActions) { action in
+        ForEach(selectionActions.filter { $0.isAvailable(for: range) }) { action in
           Button(action.title) { action.handler(range) }
         }
       }

@@ -177,8 +177,10 @@
       else {
         return nil
       }
+      let available = selectionActions.filter { $0.isAvailable(for: sourceRange) }
+      guard !available.isEmpty else { return nil }
 
-      let actions = selectionActions.map { action in
+      let actions = available.map { action in
         UIAction(
           title: action.title,
           image: action.systemImage.flatMap { UIImage(systemName: $0) },
