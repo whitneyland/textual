@@ -148,6 +148,28 @@
       #expect(partial.string == "ß")
     }
 
+    @Test func uppercaseTextMapsExpandedGlyphsAndCopiesOriginalText() async throws {
+      var source = AttributedString("Chapter 1. Straße und Café")
+      source.presentationIntent = .init(.paragraph, identity: 1)
+      source.textual.inlineTypography = .init(uppercase: true)
+      source.languageIdentifier = "de"
+      let collection = try await RenderedLayouts.captureCollection(
+        Self.view(source, sectioned: false).font(.custom("Georgia", fixedSize: 20))
+      )
+      let layout = try #require(collection.layouts.first)
+      let map = try #require(layout.sourceMap)
+      let selection = TextRange(from: collection.startPosition, to: collection.endPosition)
+
+      // The page shows uppercase. The source, and the text that Copy gives, keep their characters.
+      #expect(layout.attributedString.string == "CHAPTER 1. STRASSE UND CAFÉ")
+      #expect(map.layoutRange(forSourceRange: 15..<16) == 15..<17)
+      #expect(map.sourceRange(forLayoutRange: 16..<17) == 15..<16)
+      #expect(map.layoutRange(forSourceRange: 17..<20) == 18..<21)
+      #expect(!layout.decorationRects(for: 15..<17).isEmpty)
+      let copy = collection.attributedText(in: selection, restoringSource: true)
+      #expect(Formatter(copy).plainText() == "Chapter 1. Straße und Café")
+    }
+
     @Test func descriptionDepthIndentsContainerOnceAndDoesNotRestoreHiddenMarker() async throws {
       let list = PresentationIntent(.unorderedList, identity: 2)
       let item = PresentationIntent(.listItem(ordinal: 1), identity: 3, parent: list)

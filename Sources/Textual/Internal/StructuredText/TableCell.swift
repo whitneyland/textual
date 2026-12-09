@@ -146,6 +146,7 @@ extension AttributedString {
           }
         }
       }
+      if run.textual.inlineTypography?.uppercase == true { piece = piece.uppercased() }
       if !piece.isEmpty { result.append(AttributedString(piece, attributes: run.attributes)) }
     }
     return result

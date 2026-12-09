@@ -81,6 +81,9 @@ extension AttributeScopes {
       /// True for text that the page does not show. The text keeps its place in the source,
       /// so selection, search, and speech include it.
       public let hidden: Bool?
+      /// True for text that the page shows in uppercase. The source keeps its characters,
+      /// so selection, Copy, search, and speech use them.
+      public let uppercase: Bool?
 
       /// A nil `monospaced` value uses the face chosen by the inline style.
       public init(
@@ -90,7 +93,8 @@ extension AttributeScopes {
         baselineOffset: Double? = nil,
         underline: Bool? = nil,
         tabularDigits: Bool? = nil,
-        hidden: Bool? = nil
+        hidden: Bool? = nil,
+        uppercase: Bool? = nil
       ) {
         self.sizeScale = sizeScale
         self.smallCaps = smallCaps
@@ -99,6 +103,7 @@ extension AttributeScopes {
         self.underline = underline
         self.tabularDigits = tabularDigits
         self.hidden = hidden
+        self.uppercase = uppercase
       }
     }
 

@@ -92,6 +92,10 @@ struct LargeTableFixTests {
     let lines = text.wordsOnLines()
     #expect(String(lines.characters) == "plain\nbold\nwords")
     #expect(lines.runs.map { $0.inlinePresentationIntent == .stronglyEmphasized } == [false, true])
+    // Text that the page shows in uppercase has the width of its uppercase letters.
+    var heading = AttributedString("Seats won")
+    heading.textual.inlineTypography = .init(uppercase: true)
+    #expect(String(heading.wordsOnLines().characters) == "SEATS\nWON")
   }
 }
 
