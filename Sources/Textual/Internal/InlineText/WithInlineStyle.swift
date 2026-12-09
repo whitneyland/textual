@@ -125,5 +125,10 @@ extension AttributeScopes.TextualAttributes.InlineTypography {
     case nil:
       break
     }
+    if hidden == true {
+      // The text has a layout, so source positions stay the same. It has no visible size or color.
+      FontScaleProperty(0.01).apply(in: &attributes, environment: environment)
+      attributes.foregroundColor = .clear
+    }
   }
 }

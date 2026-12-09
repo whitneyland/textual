@@ -103,7 +103,7 @@ extension StructuredText {
 
               TableCell(cellContent, row: rowIndex, column: columnIndex,
                         sourceRow: sourceRow(for: rowRun, fallback: rowIndex),
-                        isHeader: rowRun.intent?.kind == .tableHeaderRow)
+                        isHeader: rowRun.intent?.kind == .tableHeaderRow, keepsWordsWhole: true)
                 .multilineTextAlignment(cellTextAlignment(for: columnIndex))
                 .gridColumnAlignment(alignment(for: columnIndex))
             }
