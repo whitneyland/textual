@@ -66,7 +66,9 @@ extension AttributedStringProtocol {
       }
     }
 
-    let weights = zip(lengths, minimums).map { lengths, minimum -> Double in
+    // A last column that has no cell in any row has no width.
+    let usedColumns = max((lengths.lastIndex { !$0.isEmpty } ?? 0) + 1, 1)
+    let weights = zip(lengths, minimums).prefix(usedColumns).map { lengths, minimum -> Double in
       let sorted = lengths.sorted()
       let percentile = sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, sorted.count * 9 / 10)]
       return Double(max(minimum, min(percentile, 40)))
@@ -120,7 +122,7 @@ struct TableRowLayout: Layout {
                     height: sizes.map(\.height).max() ?? 0)
     }
     let sizes = measure(width: width, subviews: subviews, cache: &cache)
-    return CGSize(width: cache.widths.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)),
+    return CGSize(width: cache.widths.reduce(0, +) + spacing * CGFloat(max(cache.widths.count - 1, 0)),
                   height: sizes.map(\.height).max() ?? 0)
   }
 
@@ -169,10 +171,12 @@ struct TableRowLayout: Layout {
         Task { @MainActor in didMeasureMinimums(minimums, width) }
       }
     }
-    let minimums = cache.minimums.enumerated().map {
-      max($0.element, $0.offset < minimumWidths.count ? minimumWidths[$0.offset] : 0)
+    // A row can have no cells for its last columns. Its cells keep the columns of the table.
+    let minimums = (0..<max(subviews.count, columnWeights.count)).map { column in
+      max(column < cache.minimums.count ? cache.minimums[column] : 0,
+          column < minimumWidths.count ? minimumWidths[column] : 0)
     }
-    let widths = columnWidths(for: width, count: subviews.count, minimumWidths: minimums)
+    let widths = columnWidths(for: width, count: minimums.count, minimumWidths: minimums)
     cache.widths = widths
     // A subview can change its font or text without changing identity or column width.
     // Let SwiftUI invalidate its own proposal cache instead of retaining an old cell height.
