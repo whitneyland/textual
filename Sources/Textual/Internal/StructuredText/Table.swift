@@ -102,7 +102,8 @@ extension StructuredText {
               let cellContent = rowContent[cellRun.range]
 
               TableCell(cellContent, row: rowIndex, column: columnIndex,
-                        sourceRow: sourceRow(for: rowRun, fallback: rowIndex))
+                        sourceRow: sourceRow(for: rowRun, fallback: rowIndex),
+                        isHeader: rowRun.intent?.kind == .tableHeaderRow)
                 .multilineTextAlignment(cellTextAlignment(for: columnIndex))
                 .gridColumnAlignment(alignment(for: columnIndex))
             }
@@ -135,7 +136,8 @@ extension StructuredText {
             ForEach(columnRuns.indices, id: \.self) { columnIndex in
               let cellRun = columnRuns[columnIndex]
               TableCell(rowContent[cellRun.range], row: rowIndex, column: columnIndex,
-                        sourceRow: sourceRow(for: rowRun, fallback: rowIndex))
+                        sourceRow: sourceRow(for: rowRun, fallback: rowIndex),
+                        isHeader: rowRun.intent?.kind == .tableHeaderRow)
                 .multilineTextAlignment(cellTextAlignment(for: columnIndex))
             }
           }
