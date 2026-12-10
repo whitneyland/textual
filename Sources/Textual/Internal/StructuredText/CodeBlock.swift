@@ -26,7 +26,7 @@ extension StructuredText {
       let state = layout.flatMap { coordinator?.state(for: $0) } ?? localState
       let context = LargeTableSizingContext(text: textEnvironment, weights: [], spacing: 0)
       let configuration = CodeBlockStyleConfiguration(
-        label: .init(label),
+        label: .init(label.environment(\.textBreakKind, .codeLine)),
         indentationLevel: indentationLevel,
         languageHint: languageHint,
         codeBlock: .init(content, fullSource: layout?.source),

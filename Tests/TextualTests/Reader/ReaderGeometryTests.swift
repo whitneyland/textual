@@ -32,6 +32,94 @@
       }
     }
 
+    @Test func pageBreakUnitsUseWholeTableRowsAndMeasureBlankCodeLines() async throws {
+      let markdown = """
+        ```text
+        first
+
+        last
+        ```
+
+        | Name | Value |
+        | --- | --- |
+        | alpha | words spanning more than one line |
+        | omega | final |
+        """
+      let document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
+      let source = String(document.characters) as NSString
+      let model = TextDecorationModel(coordinateSpace: .named("document"))
+      model.measuresPageBreaks = true
+      let host = try await RenderedLayouts.host(
+        StructuredText(parsed: document)
+          .textual.textDecorations(model)
+          .font(.system(size: 16))
+          .frame(width: 170, alignment: .leading)
+          .coordinateSpace(.named("document"))
+          .fixedSize(horizontal: false, vertical: true)
+      )
+      defer { _ = host }
+
+      let units = model.breakUnits(in: 0..<source.length)
+      let code = units.filter { $0.kind == .codeLine }
+      #expect(code.count == 3)
+      let middle = try #require(code.dropFirst().first)
+      #expect(middle.frame.height > 0)
+      #expect(middle.frame.minY > (code.first?.frame.minY ?? .infinity))
+
+      let rows = units.filter { $0.kind == .tableRow }
+      #expect(rows.count == 3)
+      let firstCell = source.range(of: "alpha").location
+      let lastCell = source.range(of: "spanning").location
+      let row = try #require(rows.first { $0.sourceRange.contains(firstCell) })
+      #expect(row.sourceRange.contains(lastCell))
+      #expect(model.breakUnits(in: firstCell..<(firstCell + 1)) == [row])
+      #expect(model.breakUnits(in: 0..<source.length,
+                               verticalRange: row.frame.midY..<(row.frame.midY + 0.5)) == [row])
+    }
+
+    @Test func pageFocusPrefersANewlyStartingFragment() async throws {
+      let document = try AttributedStringMarkdownParser.markdown().attributedString(
+        for: "Long first paragraph that continues onto another page.\n\nFresh paragraph."
+      )
+      let source = String(document.characters) as NSString
+      let fresh = source.range(of: "Fresh").location
+      let model = TextDecorationModel()
+      let host = try await RenderedLayouts.host(
+        StructuredText(parsed: document)
+          .textual.textDecorations(model)
+          .font(.body)
+          .frame(width: 170, alignment: .leading)
+      )
+      defer { _ = host }
+      #expect(model.firstAccessibilityOffset(in: 8..<source.length) == fresh)
+      #expect(model.firstAccessibilityOffset(in: 8..<fresh) == 8)
+    }
+
+    @Test func nativeSelectionKeepsBothEndpointsOnThePage() async throws {
+      let document = AttributedString("Before keep after")
+      let collection = try await RenderedLayouts.captureCollection(
+        StructuredText(parsed: document)
+          .textual.textSelection(.enabled)
+          .font(.body)
+          .frame(width: 300, alignment: .leading)
+      )
+      let model = TextSelectionModel(layoutCollection: collection)
+      let view = UITextInteractionView(model: model, exclusionRects: [], openURL: OpenURLAction { _ in .handled })
+      let fullRange = TextRange(start: collection.startPosition, end: collection.endPosition)
+      model.setPageInteractionRange(7..<11)
+      view.selectedTextRange = TextRangeBox(fullRange)
+
+      #expect(view.selectedSourceRange == 7..<11)
+      let range = try #require(view.textRange(from: view.beginningOfDocument, to: view.endOfDocument))
+      #expect(view.text(in: range) == "keep")
+      view.selectedTextRange = nil
+      view.selectAll(nil)
+      #expect(view.selectedSourceRange == 7..<11)
+
+      model.setPageInteractionRange(12..<17)
+      #expect(view.selectedTextRange == nil)
+    }
+
     @Test(arguments: [DynamicTypeSize.large, .accessibility3])
     func everyWrappedFragmentHitsInsideTheSameWord(size: DynamicTypeSize) async throws {
       let document = try AttributedStringMarkdownParser.markdown().attributedString(

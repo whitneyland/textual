@@ -12,6 +12,13 @@
       views.allObjects.lazy.filter { $0.window != nil }.compactMap(\.selectedSourceRange).first
     }
 
+    /// Dismisses any active native selection in the mounted views.
+    public func clearSelection() {
+      for view in views.allObjects where view.model.selectedRange != nil {
+        _ = view.model.clearSelectionInGroup()
+      }
+    }
+
     /// Returns the bounds of the text visible inside a rectangle in window coordinates.
     public func visibleRange(in rectangle: CGRect) -> Range<Int>? {
       guard !rectangle.isEmpty else { return nil }

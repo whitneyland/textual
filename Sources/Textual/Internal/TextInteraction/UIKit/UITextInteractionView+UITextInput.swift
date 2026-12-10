@@ -67,15 +67,15 @@
       else {
         return nil
       }
-      return TextRangeBox(from: from, to: to)
+      return model.clampToPage(TextRange(from: from.wrappedValue, to: to.wrappedValue))
+        .map(TextRangeBox.init)
     }
 
     func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
       guard let positionBox = position as? TextPositionBox else { return nil }
-      return model.position(
-        from: positionBox.wrappedValue,
-        offset: offset
-      ).map(TextPositionBox.init)
+      guard let result = model.position(from: positionBox.wrappedValue, offset: offset),
+        model.clampToPage(result) == result else { return nil }
+      return TextPositionBox(result)
     }
 
     func position(
@@ -173,7 +173,8 @@
       guard
         !selectionActions.isEmpty,
         let rangeBox = textRange as? TextRangeBox,
-        let sourceRange = model.sourceRange(for: rangeBox.wrappedValue)
+        let clipped = model.clampToPage(rangeBox.wrappedValue),
+        let sourceRange = model.sourceRange(for: clipped)
       else {
         return nil
       }
@@ -186,7 +187,8 @@
           image: action.systemImage.flatMap { UIImage(systemName: $0) },
           identifier: UIAction.Identifier("Textual.\(action.id)")
         ) { [weak self] _ in
-          if action.clearsSelection { _ = self?.model.clearSelectionInGroup() }
+          guard let self, self.model.clampToPage(clipped) == clipped else { return }
+          if action.clearsSelection { _ = self.model.clearSelectionInGroup() }
           action.handler(sourceRange)
         }
       }

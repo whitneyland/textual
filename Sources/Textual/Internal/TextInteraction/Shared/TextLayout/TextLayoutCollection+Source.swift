@@ -61,6 +61,30 @@
       return lowerBound..<max(lowerBound, upperBound)
     }
 
+    /// The first and last selectable slices whose complete source lies on the page.
+    func selectableRange(in page: Range<Int>) -> TextRange? {
+      guard !page.isEmpty else { return nil }
+      var start: TextPosition?
+      var end: TextPosition?
+      for (layoutIndex, layout) in layouts.enumerated() {
+        guard let map = layout.sourceMap, let local = map.layoutRange(forSourceRange: page),
+          !local.isEmpty else { continue }
+        for (lineIndex, line) in layout.lines.enumerated() where line.characterRange.overlaps(local) {
+          for (runIndex, run) in line.runs.enumerated() {
+            for (sliceIndex, slice) in run.slices.enumerated() where slice.characterRange.overlaps(local) {
+              let source = map.sourceRange(forLayoutRange: slice.characterRange)
+              guard !source.isEmpty, source.clamped(to: page) == source else { continue }
+              let path = IndexPath(runSlice: sliceIndex, run: runIndex, line: lineIndex, layout: layoutIndex)
+              if start == nil { start = TextPosition(indexPath: path, affinity: .downstream) }
+              end = TextPosition(indexPath: path, affinity: .upstream)
+            }
+          }
+        }
+      }
+      guard let start, let end else { return nil }
+      return TextRange(start: start, end: end)
+    }
+
     func sourceRange(visibleIn rectangle: CGRect) -> Range<Int>? {
       var lower: Int?
       var upper: Int?

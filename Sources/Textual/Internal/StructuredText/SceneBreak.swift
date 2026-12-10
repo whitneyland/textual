@@ -48,11 +48,15 @@ extension StructuredText {
 
   struct SceneBreakView: View {
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.textualSourceOffset) private var sourceOffset
     let scene: SceneBreak
+    let sourceIndex: Int
+    let followsSource: Bool
 
     var body: some View {
       let left = scene.layout.marginLeft ?? 0
       let right = scene.layout.marginRight ?? 0
+      let boundary = sourceIndex + sourceOffset
       VStack(spacing: 0) {
         if scene.topBorder > 0 {
           Rectangle().fill(.secondary).frame(height: scene.topBorder)
@@ -69,6 +73,9 @@ extension StructuredText {
       .padding(.top, scene.layout.paddingTop)
       .padding(.bottom, scene.layout.paddingBottom)
       .textual.blockSpacing(.init(top: scene.layout.marginTop, bottom: scene.layout.marginBottom))
+      .modifier(TextBreakBounds(
+        sourceRange: boundary..<boundary, kind: .separator, followsSource: followsSource
+      ))
       .accessibilityHidden(true)
       .allowsHitTesting(false)
     }

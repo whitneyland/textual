@@ -13,6 +13,8 @@ extension StructuredText {
     @Environment(\.physicalTableColumnAlignment) private var physicalAlignment
     @Environment(\.multilineTextAlignment) private var inheritedAlignment
     @Environment(\.tableStyle) private var tableStyle
+    @Environment(\.textDecorationModel) private var decorationModel
+    @Environment(\.textualSourceOffset) private var sourceOffset
     @Environment(\.largeTableRowThreshold) private var largeTableRowThreshold
 
     @State private var spacing = TableCell.Spacing()
@@ -81,11 +83,36 @@ extension StructuredText {
       largeTable: LargeTableLayout?, minimums: [CGFloat], epoch: Int,
       report: (@MainActor @Sendable ([CGFloat], CGFloat) -> Void)?
     ) -> some View {
-      if let largeTable {
-        largeTableLabel(rowRuns: rowRuns, layout: largeTable, minimums: minimums,
-                        epoch: epoch, report: report)
-      } else {
-        gridLabel(rowRuns: rowRuns)
+      Group {
+        if let largeTable {
+          largeTableLabel(rowRuns: rowRuns, layout: largeTable, minimums: minimums,
+                          epoch: epoch, report: report)
+        } else {
+          gridLabel(rowRuns: rowRuns)
+        }
+      }
+      .environment(\.textBreakKind, .tableRow)
+      .overlayPreferenceValue(TableCell.BoundsKey.self) { cellBounds in
+        if let decorationModel, decorationModel.measuresPageBreaks {
+          GeometryReader { geometry in
+            let tableFrame = geometry.breakFrame(in: decorationModel)
+            let rowFrames = cellBounds.reduce(into: [Int: CGRect]()) { frames, cell in
+              let frame = geometry[cell.value]
+              frames[cell.key.row] = (frames[cell.key.row] ?? .null).union(frame)
+            }
+            let units = rowRuns.indices.compactMap { index -> TextViewportBreakUnit? in
+              guard let frame = rowFrames[index], frame.height > 0 else { return nil }
+              return TextViewportBreakUnit(
+                sourceRange: content[rowRuns[index].range].utf16RangeInBase.offset(by: sourceOffset),
+                frame: frame.offsetBy(dx: tableFrame.minX, dy: tableFrame.minY),
+                kind: .tableRow
+              )
+            }
+            TextBreakMeasurements(model: decorationModel, units: units)
+          }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
       }
     }
 

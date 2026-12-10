@@ -88,11 +88,17 @@
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
       switch action {
+      case #selector(selectAll(_:)):
+        return model.pageLimits != nil
       case #selector(copy(_:)), #selector(share(_:)):
         return !(model.selectedRange?.isCollapsed ?? true)
       default:
         return false
       }
+    }
+
+    override func selectAll(_ sender: Any?) {
+      if let page = model.pageLimits { model.selectedRange = page }
     }
 
     override func copy(_ sender: Any?) {
@@ -138,6 +144,7 @@
 
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
       let location = gesture.location(in: self)
+      guard model.permitsInteraction(at: location) else { return }
 
       if let url = model.url(for: location) {
         openURL(url)
@@ -210,6 +217,7 @@
     func interactionShouldBegin(_ interaction: UITextInteraction, at point: CGPoint) -> Bool {
       logger.debug("interactionShouldBegin(at: \(point.logDescription)) -> true")
       selectionAnchorEmoji = nil
+      guard model.selectedRange != nil || model.permitsInteraction(at: point) else { return false }
       if model.sourceRange(at: point) != nil, let range = model.characterRange(at: point) {
         let text = model.text(in: range)
         if text.count == 1, text.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation }),

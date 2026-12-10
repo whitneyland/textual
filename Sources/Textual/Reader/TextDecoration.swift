@@ -67,6 +67,41 @@ public struct TextViewportLine: Equatable, Sendable {
   public let frame: CGRect
 }
 
+/// A line or object that stays together when a host packs rendered pages.
+public struct TextViewportBreakUnit: Equatable, Sendable {
+  public enum Kind: Equatable, Sendable {
+    case line
+    case codeLine
+    case tableRow
+    case attachment
+    case separator
+    case spacing
+  }
+
+  /// The document UTF-16 source range. A decorative unit can use an empty range at its boundary.
+  public let sourceRange: Range<Int>
+
+  /// The complete measured frame in the decoration model's coordinate space.
+  public let frame: CGRect
+
+  public let kind: Kind
+
+  var followsSource = false
+
+  func intersects(_ source: Range<Int>, verticalRange: Range<CGFloat>?) -> Bool {
+    let matchesSource: Bool
+    if !sourceRange.isEmpty {
+      matchesSource = sourceRange.overlaps(source)
+    } else if followsSource {
+      matchesSource = source.lowerBound < sourceRange.lowerBound && sourceRange.lowerBound <= source.upperBound
+    } else {
+      matchesSource = source.contains(sourceRange.lowerBound)
+    }
+    return matchesSource
+      && (verticalRange.map { frame.minY < $0.upperBound && $0.lowerBound < frame.maxY } ?? true)
+  }
+}
+
 /// The decorations for one or more ``StructuredText`` views.
 ///
 /// Attach a model with ``TextualNamespace/textDecorations(_:)``. When you set
@@ -125,6 +160,63 @@ public final class TextDecorationModel {
       if let line = bucket.currentViewportGeometry?.line(at: sourceOffset) { return line }
     }
     return nil
+  }
+
+  /// Enables measured table rows and decorative blocks for a paged host.
+  public var measuresPageBreaks = false
+
+  /// Returns complete measured units that intersect the requested source and vertical ranges.
+  /// Provide a bounded source range from the mounted window. Vertical bounds, when supplied,
+  /// use the same coordinate space as the returned frames. Spacing between units is represented by
+  /// the difference between their measured frames.
+  public func breakUnits(
+    in sourceRange: Range<Int>, verticalRange: Range<CGFloat>? = nil
+  ) -> [TextViewportBreakUnit] {
+    guard !sourceRange.isEmpty, verticalRange?.isEmpty != true else { return [] }
+    let textUnits = buckets.values.flatMap { bucket -> [TextViewportBreakUnit] in
+      guard bucket.sourceRange.overlaps(sourceRange), let geometry = bucket.currentViewportGeometry,
+        geometry.intersects(verticalRange)
+      else { return [] }
+      return bucket.breakUnits.filter { $0.intersects(sourceRange, verticalRange: verticalRange) }
+    }
+    let blockUnits = measuredBreakUnits.values.flatMap {
+      $0.filter { $0.intersects(sourceRange, verticalRange: verticalRange) }
+    }
+    return (textUnits + blockUnits).sorted {
+      if $0.frame.minY != $1.frame.minY { return $0.frame.minY < $1.frame.minY }
+      return $0.sourceRange.lowerBound < $1.sourceRange.lowerBound
+    }
+  }
+
+  /// A source offset to focus after a page change. Prefer a fragment that starts on the page.
+  /// When the page has only a continuation, return a visible offset inside the carried fragment.
+  public func firstAccessibilityOffset(in page: Range<Int>) -> Int? {
+    guard !page.isEmpty else { return nil }
+    var firstStart: Int?
+    var hasContinuation = false
+    for bucket in buckets.values where bucket.currentViewportGeometry != nil {
+      let range = bucket.sourceRange
+      guard range.overlaps(page) else { continue }
+      if page.contains(range.lowerBound) {
+        firstStart = min(firstStart ?? range.lowerBound, range.lowerBound)
+      } else {
+        hasContinuation = true
+      }
+    }
+    return firstStart ?? (hasContinuation ? page.lowerBound : nil)
+  }
+
+  /// Called when mounted break geometry changes, independently of visual decorations.
+  /// Dispatch any SwiftUI state changes after the current layout update.
+  @ObservationIgnored public var didChangeBreakGeometry: (() -> Void)?
+
+  @ObservationIgnored private var measuredBreakUnits: [ObjectIdentifier: [TextViewportBreakUnit]] = [:]
+
+  func setBreakUnits(_ units: [TextViewportBreakUnit], for owner: ObjectIdentifier) {
+    let units = units.isEmpty ? nil : units
+    guard measuredBreakUnits[owner] != units else { return }
+    measuredBreakUnits[owner] = units
+    didChangeBreakGeometry?()
   }
 
   /// Reports the combined applied decorations after a native layer update.
@@ -203,14 +295,21 @@ public final class TextDecorationModel {
       bucketFrames[id] = nil
       recomputeFrames()
     }
+    let needsGeometryNotification = buckets[id] == nil || bucket.sourceRange != sourceRange
     bucket.sourceRange = sourceRange
     buckets[id] = bucket
+    bucket.registeredModel = self
     update(bucket)
+    if needsGeometryNotification, bucket.currentViewportGeometry?.affectsBreaks == true {
+      didChangeBreakGeometry?()
+    }
   }
 
   func unregister(_ bucket: TextDecorationBucket) {
     let id = ObjectIdentifier(bucket)
     buckets[id] = nil
+    bucket.registeredModel = nil
+    if bucket.currentViewportGeometry?.affectsBreaks == true { didChangeBreakGeometry?() }
     let retired = nativeOwners.filter { $0.value == id }.map(\.key)
     for layer in retired { nativeLayers[layer] = nil; nativeOwners[layer] = nil }
     if !retired.isEmpty { didUpdateLayer?(appliedNativeDecorations, CACurrentMediaTime()) }
@@ -291,7 +390,24 @@ final class TextDecorationBucket {
   @ObservationIgnored var sourceRange: Range<Int> = 0..<0
   @ObservationIgnored var layerOwner: ObjectIdentifier?
   @ObservationIgnored var revealHorizontally: ((TextDecoration.ID) -> Bool)?
-  @ObservationIgnored var viewportGeometry: TextViewportGeometry?
+  @ObservationIgnored weak var registeredModel: TextDecorationModel?
+  @ObservationIgnored var viewportGeometry: TextViewportGeometry? {
+    didSet {
+      guard oldValue != viewportGeometry else { return }
+      cachedBreakUnits = nil
+      if oldValue?.affectsBreaks == true || viewportGeometry?.affectsBreaks == true {
+        registeredModel?.didChangeBreakGeometry?()
+      }
+    }
+  }
+  @ObservationIgnored private var cachedBreakUnits: [TextViewportBreakUnit]?
+
+  var breakUnits: [TextViewportBreakUnit] {
+    if let cachedBreakUnits { return cachedBreakUnits }
+    let units = currentViewportGeometry?.breakUnits() ?? []
+    cachedBreakUnits = units
+    return units
+  }
 
   var currentViewportGeometry: TextViewportGeometry? {
     guard let viewportGeometry, viewportGeometry.sourceRange == sourceRange else { return nil }

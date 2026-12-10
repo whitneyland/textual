@@ -39,6 +39,7 @@ struct TextDecorationBackground: ViewModifier {
     let model: TextDecorationModel
     let sourceMap: TextSourceMap
 
+    @Environment(\.textBreakKind) private var breakKind
     @State private var bucket = TextDecorationBucket()
     @State private var registeredModel: TextDecorationModel?
 
@@ -53,7 +54,8 @@ struct TextDecorationBackground: ViewModifier {
                 sourceMap: sourceMap,
                 layout: anchoredLayout.layout,
                 origin: geometry[anchoredLayout.origin],
-                fragmentFrame: fragmentFrame(in: geometry)
+                fragmentFrame: fragmentFrame(in: geometry),
+                breakKind: breakKind
               )
               .id(ObjectIdentifier(model))
             }
@@ -89,6 +91,7 @@ struct TextDecorationBackground: ViewModifier {
     let layout: Text.Layout
     let origin: CGPoint
     let fragmentFrame: CGRect
+    let breakKind: TextViewportBreakUnit.Kind
 
     @State private var geometryCache = TextDecorationGeometryCache()
     @Environment(\.textOverflowScrollState) private var scrollState
@@ -97,7 +100,7 @@ struct TextDecorationBackground: ViewModifier {
       #if canImport(UIKit)
         NativeTextDecorationLayer(bucket: bucket, model: model, sourceMap: sourceMap,
                                   layout: layout, origin: origin, fragmentFrame: fragmentFrame,
-                                  scrollState: scrollState)
+                                  breakKind: breakKind, scrollState: scrollState)
           .allowsHitTesting(false)
           .accessibilityHidden(true)
       #else
@@ -142,7 +145,8 @@ struct TextDecorationBackground: ViewModifier {
     }
 
     private var viewportGeometry: TextViewportGeometry {
-      .text(layout: layout, sourceMap: sourceMap, origin: origin, fragmentFrame: fragmentFrame)
+      .text(layout: layout, sourceMap: sourceMap, origin: origin, fragmentFrame: fragmentFrame,
+            kind: breakKind)
     }
 
     private func rects(for decoration: TextDecoration) -> [CGRect] {
@@ -172,13 +176,15 @@ struct TextDecorationBackground: ViewModifier {
       let layout: Text.Layout
       let origin: CGPoint
       let fragmentFrame: CGRect
+    let breakKind: TextViewportBreakUnit.Kind
       let scrollState: LargeTableScrollState?
 
       func makeUIView(context: Context) -> DecorationView { DecorationView() }
 
       func updateUIView(_ view: DecorationView, context: Context) {
         view.configure(bucket: bucket, model: model, sourceMap: sourceMap, layout: layout,
-                       origin: origin, fragmentFrame: fragmentFrame, scrollState: scrollState)
+                       origin: origin, fragmentFrame: fragmentFrame, scrollState: scrollState,
+                       breakKind: breakKind)
       }
 
       static func dismantleUIView(_ view: DecorationView, coordinator: ()) { view.stop() }
@@ -193,6 +199,7 @@ struct TextDecorationBackground: ViewModifier {
       private var origin = CGPoint.zero
       private var fragmentFrame = CGRect.zero
       private var generation = 0
+      private var breakKind: TextViewportBreakUnit.Kind = .line
       private let geometryCache = TextDecorationGeometryCache()
       private var decorationRects: [TextDecoration.ID: [CGRect]] = [:]
 
@@ -211,10 +218,12 @@ struct TextDecorationBackground: ViewModifier {
 
       func configure(bucket: TextDecorationBucket, model: TextDecorationModel,
                      sourceMap: TextSourceMap, layout: Text.Layout, origin: CGPoint,
-                     fragmentFrame: CGRect, scrollState: LargeTableScrollState?) {
+                     fragmentFrame: CGRect, scrollState: LargeTableScrollState?,
+                     breakKind: TextViewportBreakUnit.Kind) {
         guard self.bucket !== bucket || self.model !== model || self.sourceMap != sourceMap
           || self.scrollState !== scrollState || textLayout != layout
-          || self.origin != origin || self.fragmentFrame != fragmentFrame else { return }
+          || self.origin != origin || self.fragmentFrame != fragmentFrame
+          || self.breakKind != breakKind else { return }
         if let previous = self.bucket, previous !== bucket,
            previous.layerOwner == ObjectIdentifier(self) {
           previous.revealHorizontally = nil
@@ -227,13 +236,14 @@ struct TextDecorationBackground: ViewModifier {
           bucket.revealHorizontally = { [weak self] id in self?.revealHorizontally(id) ?? false }
         }
         bucket.viewportGeometry = .text(layout: layout, sourceMap: sourceMap, origin: origin,
-                                        fragmentFrame: fragmentFrame)
+                                        fragmentFrame: fragmentFrame, kind: breakKind)
         self.model = model
         self.scrollState = scrollState
         self.sourceMap = sourceMap
         textLayout = layout
         self.origin = origin
         self.fragmentFrame = fragmentFrame
+        self.breakKind = breakKind
         // Read decoration state after SwiftUI's update callback. A synchronous read here
         // would also subscribe the representable to every word change.
         generation += 1

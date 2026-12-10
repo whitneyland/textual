@@ -29,6 +29,7 @@
       view.attachmentTapAction = context.environment.attachmentTapAction
       view.selectionActions = context.environment.textSelectionActions
       view.sourceViewport = context.environment.textSourceViewport
+      model.setPageInteractionRange(context.environment.pageInteractionRange)
       return view
     }
 
@@ -40,6 +41,7 @@
       uiView.attachmentTapAction = context.environment.attachmentTapAction
       uiView.selectionActions = context.environment.textSelectionActions
       uiView.sourceViewport = context.environment.textSourceViewport
+      model.setPageInteractionRange(context.environment.pageInteractionRange)
     }
   }
 #endif
