@@ -24,8 +24,12 @@ extension StructuredText {
             switch items[index] {
             case .text(let intent, let range):
               Block(intent: intent, content: content[range], isTopLevel: parent == nil)
-            case .scene(let scene):
-              SceneBreakView(scene: scene)
+            case .scene(let scene, let index, let followsSource):
+              SceneBreakView(
+                scene: scene,
+                sourceIndex: content[index..<index].utf16RangeInBase.lowerBound,
+                followsSource: followsSource
+              )
             }
           }
         } else {
@@ -39,24 +43,24 @@ extension StructuredText {
 
     enum Item {
       case text(PresentationIntent.IntentType?, Range<AttributedString.Index>)
-      case scene(SceneBreak)
+      case scene(SceneBreak, AttributedString.Index, followsSource: Bool)
     }
 
     func sceneBreakItems(in blocks: AttributedString.BlockRuns) -> [Item] {
       var result: [Item] = []
       for block in blocks {
         var start = block.range.lowerBound
-        func add(_ breaks: [SceneBreak], at index: AttributedString.Index) {
+        func add(_ breaks: [SceneBreak], at index: AttributedString.Index, followsSource: Bool) {
           for scene in breaks where scene.parentIdentity == parent?.identity {
             if start < index { result.append(.text(block.intent, start..<index)) }
-            result.append(.scene(scene))
+            result.append(.scene(scene, index, followsSource: followsSource))
             start = index
           }
         }
         for run in content[block.range].runs {
           guard let breaks = run[SceneBreaksAttribute.self] else { continue }
-          add(breaks.before, at: run.range.lowerBound)
-          add(breaks.after, at: run.range.upperBound)
+          add(breaks.before, at: run.range.lowerBound, followsSource: false)
+          add(breaks.after, at: run.range.upperBound, followsSource: true)
         }
         if start < block.range.upperBound {
           result.append(.text(block.intent, start..<block.range.upperBound))

@@ -13,6 +13,7 @@ struct TextLinkInteraction: ViewModifier {
   @Environment(\.openURL) private var openURL
   @Environment(\.textTapAction) private var textTapAction
   @Environment(\.attachmentTapAction) private var attachmentTapAction
+  @Environment(\.pageInteractionRange) private var pageRange
   #if TEXTUAL_ENABLE_TEXT_SELECTION
     @Environment(\.textSelection) private var textSelection
   #endif
@@ -47,6 +48,13 @@ struct TextLinkInteraction: ViewModifier {
             x: value.location.x - origin.x,
             y: value.location.y - origin.y
           )
+          #if TEXTUAL_ENABLE_TEXT_SELECTION
+            if let pageRange {
+              let live = LiveTextLayout(base: layout, origin: .zero)
+              guard let source = live.sourceRange(at: localPoint, includingLineGaps: true),
+                source.clamped(to: pageRange) == source else { return }
+            }
+          #endif
           let runs = layout.flatMap(\.self)
           let run = runs.first { run in
             run.typographicBounds.rect.contains(localPoint)

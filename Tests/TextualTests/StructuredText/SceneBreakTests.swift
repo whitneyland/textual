@@ -7,6 +7,31 @@
   @Suite(.closesRenderedWindows)
   @MainActor
   struct SceneBreakTests {
+    @Test func trailingSceneBreakBelongsToThePrecedingSourceRange() async throws {
+      var document = AttributedString("End.")
+      let last = try #require(document.characters.indices.last)
+      document[last..<document.endIndex][StructuredText.SceneBreaksAttribute.self] = .init(
+        before: [],
+        after: [.init(id: 1, parentIdentity: nil, layout: .init(), width: 80, height: 12,
+                      topBorder: 1, bottomBorder: 0)]
+      )
+      let model = TextDecorationModel()
+      model.measuresPageBreaks = true
+      let host = try await RenderedLayouts.host(
+        StructuredText(parsed: document, sourceOffset: 100)
+          .textual.textDecorations(model)
+          .font(.body)
+          .frame(width: 200, alignment: .leading)
+      )
+      defer { _ = host }
+      let units = model.breakUnits(in: 100..<104)
+      let separator = try #require(units.last)
+      #expect(separator.kind == .separator)
+      #expect(separator.sourceRange == 104..<104)
+      #expect(separator.frame.height >= 12)
+      #expect(model.breakUnits(in: 104..<105).isEmpty)
+    }
+
     @Test func decorativeBreaksStayInsideTheQuoteAndOutOfSourceRanges() async throws {
       let labels = ["Before.", "First quote.", "Next quote.", "After."]
       let quote = PresentationIntent(.blockQuote, identity: 1)

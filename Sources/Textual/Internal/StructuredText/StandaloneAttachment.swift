@@ -24,13 +24,16 @@ struct StandaloneAttachment: View {
   @Environment(\.textDecorationModel) private var decorationModel
   @Environment(\.textTapAction) private var textTapAction
   @Environment(\.textSelectionActions) private var selectionActions
+  @Environment(\.pageInteractionRange) private var pageRange
   #if TEXTUAL_ENABLE_TEXT_SELECTION
     @Environment(\.textSelection) private var textSelection
   #endif
 
   var body: some View {
     let range = content.utf16RangeInBase.offset(by: sourceOffset)
+    let onPage = pageRange.map { range.clamped(to: $0) == range && !$0.isEmpty } ?? true
     interactiveView(sourceRange: range)
+      .allowsHitTesting(onPage)
       .accessibilityElement(children: .combine)
       .modifier(FragmentAccessibilityFocus(range: range))
       .modifier(StandaloneAttachmentActivation(action: content.link == nil ? textTapAction : nil, range: range))
@@ -109,6 +112,8 @@ private struct StandaloneAttachmentActivation: ViewModifier {
 
 #if TEXTUAL_ENABLE_TEXT_SELECTION
   private struct StandaloneAttachmentDecoration: View {
+    @Environment(\.textBreakKind) private var breakKind
+
     let model: TextDecorationModel
     let sourceRange: Range<Int>
 
@@ -119,6 +124,7 @@ private struct StandaloneAttachmentActivation: ViewModifier {
       let model: ObjectIdentifier
       let sourceRange: Range<Int>
       let frame: CGRect
+      let isInTable: Bool
       let decorations: [TextDecoration]
     }
 
@@ -128,7 +134,7 @@ private struct StandaloneAttachmentActivation: ViewModifier {
         let frame = model.coordinateSpace.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)
         let decorations = bucket.decorations
         let update = Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
-                            frame: frame, decorations: decorations)
+                            frame: frame, isInTable: breakKind == .tableRow, decorations: decorations)
 
         ZStack(alignment: .topLeading) {
           ForEach(decorations.filter { $0.target != .text }) { decoration in
@@ -147,7 +153,9 @@ private struct StandaloneAttachmentActivation: ViewModifier {
           } else if bucket.sourceRange != sourceRange {
             model.register(bucket, sourceRange: sourceRange)
           }
-          bucket.viewportGeometry = .attachment(sourceRange: sourceRange, frame: frame)
+          bucket.viewportGeometry = .attachment(
+            sourceRange: sourceRange, frame: frame, isInTable: update.isInTable
+          )
           report(frame)
         }
         .onDisappear {

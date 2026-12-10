@@ -29,6 +29,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textEnvironment) private var textEnvironment
   @Environment(\.textualSourceOffset) private var sourceOffset
   @Environment(\.textSelectionActions) private var selectionActions
+  @Environment(\.pageInteractionRange) private var pageRange
   @Environment(\.attachmentTapAction) private var attachmentTapAction
   @Environment(\.attachmentAccessibilityActionName) private var attachmentActionName
   @State private var textBuilder: TextBuilder?
@@ -65,14 +66,17 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       .modifier(TextLinkInteraction())
       .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
       .accessibilityActions {
-        if let range = sourceMap?.sourceRange, !range.isEmpty {
+        if let sourceRange = sourceMap?.sourceRange,
+          case let range = pageRange.map({ sourceRange.clamped(to: $0) }) ?? sourceRange,
+          !range.isEmpty {
           ForEach(selectionActions.filter { $0.isAvailable(for: range) }) { action in
             Button(action.title) { action.handler(range) }
           }
         }
         if let attachmentTapAction, let attachmentActionName, let sourceMap {
           ForEach(objectAttachmentRanges(in: sourceMap), id: \.lowerBound) { range in
-            if let name = attachmentActionName(range) {
+            if pageRange.map({ range.clamped(to: $0) == range }) ?? true,
+              let name = attachmentActionName(range) {
               Button(name) { attachmentTapAction(TextTap(sourceRange: range)) }
             }
           }
@@ -125,18 +129,25 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
 
 struct FragmentAccessibilityFocus: ViewModifier {
   @Environment(\.textAccessibilityFocus) private var focus
+  @Environment(\.pageInteractionRange) private var pageRange
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
   @State private var visible = false
   let range: Range<Int>?
 
   func body(content: Content) -> some View {
+    focusable(content)
+      .accessibilityHidden(pageRange.map { $0.isEmpty || range?.overlaps($0) != true } ?? false)
+  }
+
+  @ViewBuilder private func focusable(_ content: Content) -> some View {
     if voiceOverEnabled, let focus, let range {
       content
         .accessibilityFocused($isFocused)
         .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
         .onChange(of: visible ? focus.request : nil, initial: true) { _, request in
-          guard let request, range.contains(request.offset) else { return }
+          guard let request, range.contains(request.offset),
+            pageRange?.contains(request.offset) != false else { return }
           isFocused = true
           focus.cancel()
         }

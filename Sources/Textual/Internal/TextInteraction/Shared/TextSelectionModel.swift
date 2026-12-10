@@ -14,11 +14,16 @@
   @Observable
   final class TextSelectionModel {
     var selectedRange: TextRange? {
+      get { selection }
+      set { selection = newValue.flatMap(clampToPage) }
+    }
+
+    private var selection: TextRange? {
       willSet {
         selectionWillChange?()
       }
       didSet {
-        if selectedRange != nil {
+        if selection != nil {
           coordinator?.modelDidSelectText(self)
         }
         selectionDidChange?()
@@ -33,6 +38,45 @@
 
     @ObservationIgnored
     private var layoutCollection: any TextLayoutCollection
+
+    @ObservationIgnored private var pageRange: Range<Int>?
+    @ObservationIgnored private var cachedPageLimits: TextRange??
+
+    var pageLimits: TextRange? {
+      guard let pageRange else { return nil }
+      if let cachedPageLimits { return cachedPageLimits }
+      let limits = layoutCollection.selectableRange(in: pageRange)
+      cachedPageLimits = .some(limits)
+      return limits
+    }
+
+    func setPageInteractionRange(_ range: Range<Int>?) {
+      guard pageRange != range else { return }
+      pageRange = range
+      cachedPageLimits = nil
+      if selection != nil { selectedRange = nil }
+    }
+
+    func permitsInteraction(at point: CGPoint) -> Bool {
+      guard let pageRange else { return true }
+      guard let source = sourceRange(at: point) ?? textTapSourceRange(at: point) else { return false }
+      return !source.isEmpty && source.clamped(to: pageRange) == source
+    }
+
+    func clampToPage(_ range: TextRange) -> TextRange? {
+      guard pageRange != nil else { return range }
+      guard let pageLimits else { return nil }
+      let start = max(range.start, pageLimits.start)
+      let end = min(range.end, pageLimits.end)
+      guard start <= end else { return nil }
+      return TextRange(start: start, end: end)
+    }
+
+    func clampToPage(_ position: TextPosition) -> TextPosition? {
+      guard pageRange != nil else { return position }
+      guard let pageLimits else { return nil }
+      return min(max(position, pageLimits.start), pageLimits.end)
+    }
 
     @ObservationIgnored
     private weak var coordinator: TextSelectionCoordinator?
@@ -52,19 +96,14 @@
 
       let oldLayoutCollection = self.layoutCollection
       self.layoutCollection = layoutCollection
+      cachedPageLimits = nil
 
-      guard
-        let selectedRange,
-        layoutCollection.needsPositionReconciliation(with: oldLayoutCollection)
-      else {
-        return
+      guard let selectedRange else { return }
+      if layoutCollection.needsPositionReconciliation(with: oldLayoutCollection) {
+        self.selectedRange = layoutCollection.reconcileRange(selectedRange, from: oldLayoutCollection)
+      } else if pageRange != nil, clampToPage(selectedRange) != selectedRange {
+        self.selectedRange = selectedRange
       }
-
-      // Try to reconcile the selected text range
-      self.selectedRange = layoutCollection.reconcileRange(
-        selectedRange,
-        from: oldLayoutCollection
-      )
     }
 
     func setCoordinator(_ coordinator: TextSelectionCoordinator?) {
@@ -116,21 +155,24 @@
     }
 
     func sourceRange(visibleIn rectangle: CGRect) -> Range<Int>? {
-      layoutCollection.sourceRange(visibleIn: rectangle)
+      guard let visible = layoutCollection.sourceRange(visibleIn: rectangle) else { return nil }
+      guard let pageRange else { return visible }
+      let clamped = visible.clamped(to: pageRange)
+      return clamped.isEmpty ? nil : clamped
     }
   }
 
   extension TextSelectionModel {
     var hasText: Bool {
-      layoutCollection.stringLength > 0
+      pageRange == nil ? layoutCollection.stringLength > 0 : pageLimits != nil
     }
 
     var startPosition: TextPosition {
-      layoutCollection.startPosition
+      pageLimits?.start ?? layoutCollection.startPosition
     }
 
     var endPosition: TextPosition {
-      layoutCollection.endPosition
+      pageLimits?.end ?? layoutCollection.endPosition
     }
 
     func attributedText(in range: TextRange) -> NSAttributedString {
@@ -176,7 +218,7 @@
     }
 
     func closestPosition(to point: CGPoint) -> TextPosition? {
-      layoutCollection.closestPosition(to: point)
+      layoutCollection.closestPosition(to: point).flatMap(clampToPage)
     }
 
     func closestPosition(to point: CGPoint, within range: TextRange) -> TextPosition? {
@@ -201,7 +243,7 @@
     }
 
     func characterRange(at point: CGPoint) -> TextRange? {
-      layoutCollection.characterRange(at: point)
+      layoutCollection.characterRange(at: point).flatMap(clampToPage)
     }
 
     func blockStart(for position: TextPosition) -> TextPosition? {

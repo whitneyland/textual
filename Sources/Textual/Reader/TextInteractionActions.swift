@@ -94,6 +94,7 @@ public struct TextSelectionAction: Identifiable, Sendable {
 
 extension EnvironmentValues {
   @Entry var textAccessibilityFocus: TextAccessibilityFocus? = nil
+  @Entry var pageInteractionRange: Range<Int>? = nil
   @Entry var textTapAction: TextTapAction? = nil
   @Entry var attachmentTapAction: TextTapAction? = nil
   @Entry var attachmentAccessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil
@@ -106,6 +107,13 @@ extension TextualNamespace where Base: View {
   /// Pass `nil` to draw no decorations. Without a model, fragments do no decoration work.
   @MainActor public func textDecorations(_ model: TextDecorationModel?) -> some View {
     base.environment(\.textDecorationModel, model)
+  }
+
+  /// Limits Textual touch, selection, and accessibility interactions to the displayed page.
+  /// Pass the page's document UTF-16 range. A paragraph that crosses the page edge retains its
+  /// accessibility label. Pass `nil` to allow interaction with the full view.
+  @MainActor public func pageInteractionRange(_ range: Range<Int>?) -> some View {
+    base.environment(\.pageInteractionRange, range)
   }
 
   /// Directs VoiceOver to the text fragment that contains a requested source offset.
