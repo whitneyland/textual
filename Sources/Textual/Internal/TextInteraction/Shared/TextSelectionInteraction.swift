@@ -15,13 +15,24 @@ struct TextSelectionInteraction: ViewModifier {
   #if TEXTUAL_ENABLE_TEXT_SELECTION
     @Environment(\.textSelection) private var textSelection
     @Environment(TextSelectionCoordinator.self) private var coordinator: TextSelectionCoordinator?
+    #if canImport(UIKit)
+      @Environment(\.attachmentContextMenuActions) private var attachmentContextMenuActions
+    #endif
+
+    private var needsInteractionOverlay: Bool {
+      #if canImport(UIKit)
+        textSelection.allowsSelection || !attachmentContextMenuActions.isEmpty
+      #else
+        textSelection.allowsSelection
+      #endif
+    }
 
     @State private var model = TextSelectionModel()
   #endif
 
   func body(content: Content) -> some View {
     #if TEXTUAL_ENABLE_TEXT_SELECTION
-      if textSelection.allowsSelection {
+      if needsInteractionOverlay {
         content
           .overlayTextLayoutCollection { layoutCollection in
             Color.clear

@@ -23,6 +23,20 @@
     var textTapAction: TextTapAction?
     var attachmentTapAction: TextTapAction?
     var selectionActions: [TextSelectionAction] = []
+    var attachmentContextMenuActions: [TextSelectionAction] = [] {
+      didSet {
+        attachmentMenuPress.isEnabled = !attachmentContextMenuActions.isEmpty
+      }
+    }
+    var attachmentMenuPresentation: AttachmentMenuPresentation?
+    var attachmentPressOrigin: CGPoint?
+    lazy var attachmentMenu = UIEditMenuInteraction(delegate: self)
+    private lazy var attachmentMenuPress: UILongPressGestureRecognizer = {
+      let gesture = UILongPressGestureRecognizer(target: self, action: #selector(handleAttachmentMenuPress(_:)))
+      gesture.delegate = self
+      gesture.isEnabled = false
+      return gesture
+    }()
     weak var sourceViewport: TextSourceViewport? {
       didSet {
         guard sourceViewport !== oldValue else { return }
@@ -38,15 +52,18 @@
 
     private(set) lazy var _tokenizer = UITextInputStringTokenizer(textInput: self)
     private let selectionInteraction: UITextInteraction
+    private let allowsSelection: Bool
 
     init(
       model: TextSelectionModel,
       exclusionRects: [CGRect],
-      openURL: OpenURLAction
+      openURL: OpenURLAction,
+      allowsSelection: Bool = true
     ) {
       self.model = model
       self.exclusionRects = exclusionRects
       self.openURL = openURL
+      self.allowsSelection = allowsSelection
       self.selectionInteraction = UITextInteraction(for: .nonEditable)
 
       super.init(frame: .zero)
@@ -65,7 +82,8 @@
           return false
         }
       }
-      return super.point(inside: point, with: event)
+      guard super.point(inside: point, with: event) else { return false }
+      return allowsSelection || attachmentMenuPresentation != nil || availableAttachmentMenuTarget(at: point) != nil
     }
 
     var selectedSourceRange: Range<Int>? {
@@ -130,19 +148,30 @@
       }
 
       let tapGesture = SourceTapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+      tapGesture.shouldSuppressTap = { [weak self] in self?.attachmentMenuPresentation != nil }
       addGestureRecognizer(tapGesture)
+      addGestureRecognizer(attachmentMenuPress)
+      tapGesture.require(toFail: attachmentMenuPress)
+      addInteraction(attachmentMenu)
 
+      guard allowsSelection else { return }
       selectionInteraction.textInput = self
       selectionInteraction.delegate = self
 
       for gesture in selectionInteraction.gesturesForFailureRequirements {
         tapGesture.require(toFail: gesture)
+        gesture.require(toFail: attachmentMenuPress)
       }
 
       addInteraction(selectionInteraction)
     }
 
-    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+    @objc private func handleTap(_ gesture: SourceTapGestureRecognizer) {
+      if gesture.suppressesTap || attachmentMenuPresentation != nil {
+        attachmentMenu.dismissMenu()
+        return
+      }
+
       let location = gesture.location(in: self)
       guard model.permitsInteraction(at: location) else { return }
 
@@ -156,7 +185,7 @@
         return
       }
 
-      let inputUptime = (gesture as? SourceTapGestureRecognizer)?.inputUptime
+      let inputUptime = gesture.inputUptime
       if let attachmentTapAction, let sourceRange = model.objectAttachmentSourceRange(at: location) {
         attachmentTapAction(TextTap(sourceRange: sourceRange, inputUptime: inputUptime))
         return
@@ -202,8 +231,12 @@
   }
 
   private final class SourceTapGestureRecognizer: UITapGestureRecognizer {
+    var shouldSuppressTap: (() -> Bool)?
+    private(set) var suppressesTap = false
     private(set) var inputUptime: TimeInterval?
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+      suppressesTap = shouldSuppressTap?() == true
       inputUptime = nil
       super.touchesBegan(touches, with: event)
     }
@@ -217,6 +250,9 @@
     func interactionShouldBegin(_ interaction: UITextInteraction, at point: CGPoint) -> Bool {
       logger.debug("interactionShouldBegin(at: \(point.logDescription)) -> true")
       selectionAnchorEmoji = nil
+      guard attachmentMenuPresentation == nil, availableAttachmentMenuTarget(at: point) == nil else {
+        return false
+      }
       guard model.selectedRange != nil || model.permitsInteraction(at: point) else { return false }
       if model.sourceRange(at: point) != nil, let range = model.characterRange(at: point) {
         let text = model.text(in: range)
