@@ -36,6 +36,8 @@ public enum OverflowState: Hashable {
 ///   Using a horizontal `ScrollView` directly will interfere with text selection gestures.
 public struct Overflow<Content: View>: View {
   @Environment(\.overflowMode) private var mode
+  @Environment(\.textDecorationModel) private var decorationModel
+  @Namespace private var tableContentSpace
   @State private var containerWidth: CGFloat?
   @State private var contentHeight: CGFloat?
   @State private var position = ScrollPosition(idType: Never.self)
@@ -93,6 +95,14 @@ public struct Overflow<Content: View>: View {
             }
         }
         .frame(minWidth: codeState?.minimumWidths.first ?? 0, alignment: .leading)
+        .coordinateSpace(.named(tableContentSpace))
+        .environment(\.tableScrollContentSpace,
+                     decorationModel?.measuresPageBreaks == true ? tableContentSpace : nil)
+      }
+      .overlayPreferenceValue(ScrollTableRowBreaks.self) { byScrollView in
+        if let rows = byScrollView[tableContentSpace], let decorationModel {
+          TableRowBreakMeasurements(model: decorationModel, rows: rows)
+        }
       }
       .scrollPosition($position)
       .environment(\.textOverflowScrollState, scrollState)

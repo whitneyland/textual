@@ -95,7 +95,7 @@ extension StructuredText {
       .overlayPreferenceValue(TableCell.BoundsKey.self) { cellBounds in
         if let decorationModel, decorationModel.measuresPageBreaks {
           GeometryReader { geometry in
-            let tableFrame = geometry.breakFrame(in: decorationModel)
+            let tableX = geometry.breakFrame(in: decorationModel).minX
             let rowFrames = cellBounds.reduce(into: [Int: CGRect]()) { frames, cell in
               let frame = geometry[cell.value]
               frames[cell.key.row] = (frames[cell.key.row] ?? .null).union(frame)
@@ -104,11 +104,11 @@ extension StructuredText {
               guard let frame = rowFrames[index], frame.height > 0 else { return nil }
               return TextViewportBreakUnit(
                 sourceRange: content[rowRuns[index].range].utf16RangeInBase.offset(by: sourceOffset),
-                frame: frame.offsetBy(dx: tableFrame.minX, dy: tableFrame.minY),
+                frame: frame.offsetBy(dx: tableX, dy: 0),
                 kind: .tableRow
               )
             }
-            TextBreakMeasurements(model: decorationModel, units: units)
+            TableRowBreakMeasurements(model: decorationModel, rows: units)
           }
           .allowsHitTesting(false)
           .accessibilityHidden(true)
