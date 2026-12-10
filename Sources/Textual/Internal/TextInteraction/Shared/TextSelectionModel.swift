@@ -145,6 +145,12 @@
       layoutCollection.objectAttachmentSourceRange(at: point)
     }
 
+    func attachmentContextMenuTarget(at point: CGPoint) -> AttachmentContextMenuTarget? {
+      guard let target = layoutCollection.attachmentContextMenuTarget(at: point) else { return nil }
+      if let pageRange, target.sourceRange.clamped(to: pageRange) != target.sourceRange { return nil }
+      return target
+    }
+
     func textTapSourceRange(at point: CGPoint) -> Range<Int>? {
       layoutCollection.sourceRange(at: point, excludingObjects: true, includingLineGaps: true)
     }

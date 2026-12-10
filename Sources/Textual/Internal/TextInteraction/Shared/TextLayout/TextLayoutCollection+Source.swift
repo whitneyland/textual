@@ -9,6 +9,11 @@
   // converts to a source range through that map. Layouts without a map, such as `InlineText`
   // fragments, have no source positions.
 
+  struct AttachmentContextMenuTarget {
+    let sourceRange: Range<Int>
+    let frame: CGRect
+  }
+
   extension TextLayoutCollection {
     /// The source range at a point, or `nil` when the point is outside the content.
     /// When requested, inline objects are excluded. Standalone attachments remain tappable.
@@ -38,6 +43,15 @@
       return layout.objectAttachmentSourceRange(
         at: CGPoint(x: point.x - layout.origin.x, y: point.y - layout.origin.y)
       )
+    }
+
+    /// The object at this point, including linked and standalone attachments.
+    func attachmentContextMenuTarget(at point: CGPoint) -> AttachmentContextMenuTarget? {
+      for layout in layouts where layout.frame.contains(point) {
+        let localPoint = CGPoint(x: point.x - layout.origin.x, y: point.y - layout.origin.y)
+        if let target = layout.attachmentContextMenuTarget(at: localPoint) { return target }
+      }
+      return nil
     }
 
     /// The source range of a selection range.
@@ -148,6 +162,30 @@
             let range = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
             return range.isEmpty ? nil : range
           }
+        }
+      }
+      return nil
+    }
+
+    func attachmentContextMenuTarget(at localPoint: CGPoint) -> AttachmentContextMenuTarget? {
+      guard let sourceMap else { return nil }
+      for line in lines where line.typographicBounds.contains(localPoint) {
+        for run in line.runs where run.typographicBounds.contains(localPoint) {
+          // The renderer draws a one-slice attachment into the full run bounds.
+          // For a run with several slices, use only the slice under the touch.
+          let slices = run.slices
+          let slice = slices.count == 1 ? slices.first : slices.first {
+            $0.typographicBounds.contains(localPoint)
+          }
+          guard let slice, slice.characterRange.count == 1, isObjectAttachment(slice) else { continue }
+          let range = sourceMap.sourceRange(forLayoutRange: slice.characterRange)
+          guard !range.isEmpty, sourceMap.layoutRange(forSourceRange: range) == slice.characterRange else {
+            continue
+          }
+          let frame = slices.count == 1 ? run.typographicBounds : slice.typographicBounds
+          return AttachmentContextMenuTarget(
+            sourceRange: range, frame: frame.offsetBy(dx: origin.x, dy: origin.y)
+          )
         }
       }
       return nil

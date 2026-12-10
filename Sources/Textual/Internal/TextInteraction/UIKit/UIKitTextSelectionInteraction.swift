@@ -13,6 +13,7 @@
   typealias PlatformTextSelectionInteraction = UIKitTextSelectionInteraction
 
   struct UIKitTextSelectionInteraction: ViewModifier {
+    @Environment(\.textSelection) private var textSelection
     private let model: TextSelectionModel
 
     init(model: TextSelectionModel) {
@@ -21,7 +22,10 @@
 
     func body(content: Content) -> some View {
       content.overlayPreferenceValue(OverflowFrameKey.self) { frames in
-        UIKitTextInteractionOverlay(model: model, overflowFrames: frames)
+        UIKitTextInteractionOverlay(
+          model: model, overflowFrames: frames, allowsSelection: textSelection.allowsSelection
+        )
+          .id(textSelection.allowsSelection)
           // The rendered fragments expose text, links, and accessible actions. This overlay
           // handles touch selection and must not appear as a duplicate editable text field.
           .accessibilityHidden(true)

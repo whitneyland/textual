@@ -32,7 +32,7 @@ public struct TextTapAction: Sendable {
   }
 }
 
-/// An item in the selection edit menu and the focused text fragment's accessibility actions.
+/// An item in a text selection menu or an attachment context menu.
 public struct TextSelectionAction: Identifiable, Sendable {
   public let id: String
   public let title: String
@@ -50,8 +50,8 @@ public struct TextSelectionAction: Identifiable, Sendable {
   ///   - clearsSelection: Clears the current text selection before the action runs.
   ///   - isAvailable: Decides from the UTF-16 range whether the menu or the accessibility
   ///     element shows the action. Without it, the action is always shown.
-  ///   - handler: Receives the UTF-16 range of the selection, or the focused text fragment
-  ///     when invoked as an accessibility action.
+  ///   - handler: Receives the UTF-16 range of the selection or pressed attachment. A text
+  ///     accessibility action supplies the range of the focused fragment.
   public init(
     id: String,
     title: String,
@@ -99,6 +99,7 @@ extension EnvironmentValues {
   @Entry var attachmentTapAction: TextTapAction? = nil
   @Entry var attachmentAccessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil
   @Entry var textSelectionActions: [TextSelectionAction] = []
+  @Entry var attachmentContextMenuActions: [TextSelectionAction] = []
 }
 
 extension TextualNamespace where Base: View {
@@ -158,6 +159,15 @@ extension TextualNamespace where Base: View {
   /// to accessibility services, using that fragment's source range.
   @MainActor public func textSelectionActions(_ actions: [TextSelectionAction]) -> some View {
     base.environment(\.textSelectionActions, actions)
+  }
+
+  /// Adds a menu for a long press on an object attachment in structured text on iOS.
+  ///
+  /// The action receives the exact UTF-16 source range of the attachment. The menu includes
+  /// the actions available for that range. This applies to inline and standalone attachments,
+  /// including attachments with a link.
+  @MainActor public func attachmentContextMenuActions(_ actions: [TextSelectionAction]) -> some View {
+    base.environment(\.attachmentContextMenuActions, actions)
   }
 
   /// Makes all structured text in this view share one selection.

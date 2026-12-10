@@ -24,6 +24,38 @@
       #expect(prose[prose.startIndex..<prose.endIndex].standaloneAttachment == nil)
     }
 
+    @Test func contextMenuUsesThePressedSliceInAMixedRun() throws {
+      let attachment = AnyAttachment(erasing: TestAttachment(description: "Map"))
+      let attributedString = NSMutableAttributedString(string: "\u{FFFC}a\u{FFFC}")
+      attributedString.addAttribute(.textual.attachment, value: attachment, range: NSRange(0..<1))
+      attributedString.addAttribute(.textual.attachment, value: attachment, range: NSRange(2..<3))
+
+      let bounds = CGRect(x: 0, y: 0, width: 90, height: 24)
+      let slices = (0..<3).map { index in
+        CodableTextRunSlice(
+          typographicBounds: CGRect(x: CGFloat(index) * 30, y: 0, width: 30, height: 24),
+          characterRange: index..<(index + 1)
+        )
+      }
+      let run = CodableTextRun(
+        isRightToLeft: false, typographicBounds: bounds, url: nil, _slices: slices
+      )
+      let line = CodableTextLine(origin: .zero, typographicBounds: bounds, _runs: [run])
+      let layout = MultiSliceAttachmentLayout(
+        attributedString: attributedString, origin: CGPoint(x: 10, y: 20), bounds: bounds,
+        sourceMap: TextSourceMap(sourceStart: 50, runs: [(5, 1), (1, 1), (8, 1)]),
+        lines: [line]
+      )
+
+      let first = try #require(layout.attachmentContextMenuTarget(at: CGPoint(x: 15, y: 12)))
+      #expect(first.sourceRange == 50..<55)
+      #expect(first.frame == CGRect(x: 10, y: 20, width: 30, height: 24))
+      #expect(layout.attachmentContextMenuTarget(at: CGPoint(x: 45, y: 12)) == nil)
+      let last = try #require(layout.attachmentContextMenuTarget(at: CGPoint(x: 75, y: 12)))
+      #expect(last.sourceRange == 56..<64)
+      #expect(last.frame == CGRect(x: 70, y: 20, width: 30, height: 24))
+    }
+
     @Test func copyKeepsTheDescriptionAndLink() throws {
       let destination = try #require(URL(string: "https://example.com/map"))
       let layout = StandaloneAttachmentLayout(
@@ -40,6 +72,14 @@
       #expect(formatter.plainText() == "Wide map")
       #expect(formatter.html() == #"<p><a href="https://example.com/map">Wide map</a></p>"#)
     }
+  }
+
+  private struct MultiSliceAttachmentLayout: TextLayout {
+    let attributedString: NSAttributedString
+    let origin: CGPoint
+    let bounds: CGRect
+    let sourceMap: TextSourceMap?
+    let lines: [any TextLine]
   }
 
   private struct TestAttachment: Textual.Attachment {
@@ -90,6 +130,9 @@
       let point = CGPoint(x: layout.frame.midX, y: layout.frame.midY)
       #expect(collection.sourceRange(at: point, excludingObjects: true) == attachmentRange)
       #expect(collection.url(for: point) == destination)
+      let menuTarget = try #require(collection.attachmentContextMenuTarget(at: point))
+      #expect(menuTarget.sourceRange == attachmentRange)
+      #expect(menuTarget.frame == layout.frame)
 
       let selection = try #require(collection.characterRange(at: point))
       #expect(collection.sourceRange(for: selection) == attachmentRange)
@@ -114,6 +157,47 @@
       #expect(copied.contains("Inline map"))
       #expect(copied.contains("Quoted map"))
       #expect(copied.contains("Listed map"))
+    }
+
+    @Test func inlineContextMenuFindsOnlyThePressedAttachmentInATable() async throws {
+      var document = try Self.document("""
+        | Image | Description |
+        | --- | --- |
+        | ![Ordinary map](https://example.com/map.png) | Before ![Linked map](https://example.com/linked.png) after |
+        """)
+      let attachments = document.runs.compactMap { run -> Range<AttributedString.Index>? in
+        run.textual.attachment == nil ? nil : run.range
+      }
+      #expect(attachments.count == 2)
+      let linked = try #require(attachments.last)
+      let sourceRanges = attachments.map { NSRange($0, in: document) }
+      let destination = try #require(URL(string: "https://example.com/destination"))
+      document[linked].link = destination
+      let offset = 170
+      let collection = try await RenderedLayouts.captureCollection(
+        StructuredText(parsed: document, sourceOffset: offset)
+          .textual.overflowMode(.wrap)
+          .textual.textSelection(.enabled)
+          .frame(width: 350)
+      )
+      let model = TextSelectionModel(layoutCollection: collection)
+
+      for (index, local) in sourceRanges.enumerated() {
+        let source = (offset + local.location)..<(offset + local.location + local.length)
+        let layout = try #require(collection.layouts.first { $0.sourceMap?.sourceRange.overlaps(source) == true })
+        let layoutRange = try #require(layout.sourceMap?.layoutRange(forSourceRange: source))
+        let run = try #require(layout.runs.first { $0.slices.contains { $0.characterRange == layoutRange } })
+        let frame = run.typographicBounds.offsetBy(dx: layout.origin.x, dy: layout.origin.y)
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+
+        model.setPageInteractionRange(nil)
+        let target = try #require(model.attachmentContextMenuTarget(at: point))
+        #expect(target.sourceRange == source)
+        #expect(target.frame == frame)
+        #expect(model.url(for: point) == (index == 0 ? nil : destination))
+        model.setPageInteractionRange(source.lowerBound..<(source.upperBound - 1))
+        #expect(model.attachmentContextMenuTarget(at: point) == nil)
+      }
     }
 
     @MainActor @Observable final class DecorationOwner {
