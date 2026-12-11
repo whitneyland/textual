@@ -63,6 +63,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       // VoiceOver focuses the text element. After the overlays below, a focus request reaches
       // only the group around the text, and VoiceOver cannot focus that group.
       .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
+      .modifier(FragmentLinksRotor(hasLinks: content.runs.contains { $0.link != nil }))
       .modifier(TextSelectionBackground())
       .modifier(TextDecorationBackground(sourceMap: sourceMap))
       .modifier(AttachmentOverlay(attachments: content.attachments()))
@@ -173,6 +174,25 @@ struct FragmentAccessibilityFocus: ViewModifier {
           }
           focus.cancel()
         }
+    } else {
+      content
+    }
+  }
+}
+
+/// Replaces the Links rotor of a fragment that contains a link with the entries of its container.
+struct FragmentLinksRotor: ViewModifier {
+  @Environment(\.textLinksRotor) private var linksRotor
+  let hasLinks: Bool
+
+  func body(content: Content) -> some View {
+    if let linksRotor, hasLinks {
+      content.accessibilityRotor(.links) {
+        ForEach(linksRotor.entries) { entry in
+          AccessibilityRotorEntry(Text(verbatim: entry.title), id: entry.id, in: linksRotor.namespace,
+                                  prepare: entry.prepare)
+        }
+      }
     } else {
       content
     }

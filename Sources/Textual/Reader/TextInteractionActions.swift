@@ -89,6 +89,9 @@ public struct TextSelectionAction: Identifiable, Sendable {
   public var hasPendingRequest: Bool { request != nil }
   /// True while VoiceOver focus is on a text fragment.
   public var hasFocusedText: Bool { focusedRange != nil }
+
+  /// True when VoiceOver focus is on the text fragment that contains the offset.
+  public func hasFocus(at offset: Int) -> Bool { focusedRange?.contains(offset) == true }
   /// Called when the user moves VoiceOver focus to text. A move from `focus(at:)` does not call it.
   @ObservationIgnored public var userFocusedText: (@MainActor (Range<Int>) -> Void)?
   /// The range that a request focused. Its focus change comes from the app, not from the user.
@@ -128,6 +131,25 @@ public struct TextSelectionAction: Identifiable, Sendable {
   }
 }
 
+/// A Links rotor entry. The id is the source offset of a rotor target.
+public struct TextLinksRotorEntry: Identifiable {
+  public let id: Int
+  public let title: String
+  /// Called before VoiceOver moves to the entry, for example to show its text.
+  public let prepare: @MainActor () -> Void
+
+  public init(id: Int, title: String, prepare: @escaping @MainActor () -> Void) {
+    self.id = id
+    self.title = title
+    self.prepare = prepare
+  }
+}
+
+struct TextLinksRotor {
+  let namespace: Namespace.ID
+  let entries: [TextLinksRotorEntry]
+}
+
 /// Source offsets that VoiceOver rotor entries target, with the namespace of those entries.
 struct TextRotorTargets {
   let namespace: Namespace.ID
@@ -147,6 +169,7 @@ struct TextRotorTargets {
 
 extension EnvironmentValues {
   @Entry var textRotorTargets: TextRotorTargets? = nil
+  @Entry var textLinksRotor: TextLinksRotor? = nil
   @Entry var textAccessibilityFocus: TextAccessibilityFocus? = nil
   @Entry var pageInteractionRange: Range<Int>? = nil
   @Entry var textTapAction: TextTapAction? = nil
@@ -186,6 +209,17 @@ extension TextualNamespace where Base: View {
     base.environment(
       \.textRotorTargets,
       offsets.isEmpty ? nil : TextRotorTargets(namespace: namespace, offsets: offsets.sorted()))
+  }
+
+  /// Gives each fragment that contains a link these Links rotor entries.
+  ///
+  /// VoiceOver adds a Links rotor for each fragment that contains a link. When a container also
+  /// supplies a Links rotor, the rotor shows Links two times, and a fragment rotor that the
+  /// container replaces lists only the links of that fragment. With the same entries on both,
+  /// the rotor shows Links one time and lists the same links from every element.
+  /// Create the container rotor entries with the same ids and namespace.
+  @MainActor public func linksRotor(_ entries: [TextLinksRotorEntry], in namespace: Namespace.ID) -> some View {
+    base.environment(\.textLinksRotor, entries.isEmpty ? nil : TextLinksRotor(namespace: namespace, entries: entries))
   }
 
   /// Calls an action when the user taps text or a standalone attachment.
