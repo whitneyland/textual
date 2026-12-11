@@ -60,11 +60,14 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       .onChange(of: content, initial: true) { _, newValue in
         self.textBuilder = TextBuilder(newValue, environment: textEnvironment)
       }
+      // VoiceOver focuses the text element. After the overlays below, a focus request reaches
+      // only the group around the text, and VoiceOver cannot focus that group.
+      .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
       .modifier(TextSelectionBackground())
       .modifier(TextDecorationBackground(sourceMap: sourceMap))
       .modifier(AttachmentOverlay(attachments: content.attachments()))
       .modifier(TextLinkInteraction())
-      .modifier(FragmentAccessibilityFocus(range: sourceMap?.sourceRange))
+      .modifier(FragmentPageVisibility(range: sourceMap?.sourceRange))
       .accessibilityActions {
         if let sourceRange = sourceMap?.sourceRange,
           case let range = pageRange.map({ sourceRange.clamped(to: $0) }) ?? sourceRange,
@@ -130,30 +133,59 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
 struct FragmentAccessibilityFocus: ViewModifier {
   @Environment(\.textAccessibilityFocus) private var focus
   @Environment(\.pageInteractionRange) private var pageRange
+  @Environment(\.textRotorTargets) private var rotorTargets
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @AccessibilityFocusState(for: .voiceOver) private var isFocused: Bool
   @State private var visible = false
   let range: Range<Int>?
 
   func body(content: Content) -> some View {
-    focusable(content)
-      .accessibilityHidden(pageRange.map { $0.isEmpty || range?.overlaps($0) != true } ?? false)
+    rotorTarget(focusable(content))
+  }
+
+  @ViewBuilder private func rotorTarget<Target: View>(_ content: Target) -> some View {
+    if let rotorTargets, let range, let offset = rotorTargets.offset(in: range) {
+      content.accessibilityRotorEntry(id: offset, in: rotorTargets.namespace)
+    } else {
+      content
+    }
   }
 
   @ViewBuilder private func focusable(_ content: Content) -> some View {
     if voiceOverEnabled, let focus, let range {
       content
         .accessibilityFocused($isFocused)
-        .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+        .onChange(of: isFocused) { _, focused in focus.focusChanged(range, focused: focused) }
+        .onScrollVisibilityChange(threshold: 0.01) { shown in
+          visible = shown
+          if !shown, isFocused { focus.focusedTextLeftView(range) }
+        }
         .onChange(of: visible ? focus.request : nil, initial: true) { _, request in
           guard let request, range.contains(request.offset),
             pageRange?.contains(request.offset) != false else { return }
-          isFocused = true
+          focus.requestWillFocus(range)
+          if isFocused {
+            // VoiceOver moved away without a change to this value. Set it again so that focus moves.
+            isFocused = false
+            Task { @MainActor in isFocused = true }
+          } else {
+            isFocused = true
+          }
           focus.cancel()
         }
     } else {
       content
     }
+  }
+}
+
+/// Hides a fragment, with its attachments, when it is outside the interactive page range.
+struct FragmentPageVisibility: ViewModifier {
+  @Environment(\.pageInteractionRange) private var pageRange
+  let range: Range<Int>?
+
+  func body(content: Content) -> some View {
+    content.accessibilityHidden(pageRange.map { $0.isEmpty || range?.overlaps($0) != true } ?? false)
   }
 }
 

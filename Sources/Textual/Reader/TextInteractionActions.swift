@@ -81,10 +81,46 @@ public struct TextSelectionAction: Identifiable, Sendable {
   }
 
   var request: Request?
+  /// The source range of the text that has VoiceOver focus.
+  private var focusedRange: Range<Int>?
+  /// True after the focused text scrolls out of view, for example after a three-finger scroll.
+  public private(set) var focusLeftView = false
+  /// True while a focus request waits for its text to appear.
+  public var hasPendingRequest: Bool { request != nil }
+  /// True while VoiceOver focus is on a text fragment.
+  public var hasFocusedText: Bool { focusedRange != nil }
+  /// Called when the user moves VoiceOver focus to text. A move from `focus(at:)` does not call it.
+  @ObservationIgnored public var userFocusedText: (@MainActor (Range<Int>) -> Void)?
+  /// The range that a request focused. Its focus change comes from the app, not from the user.
+  @ObservationIgnored private var requestedRange: Range<Int>?
+
   public init() {}
 
   public func focus(at offset: Int) {
+    focusLeftView = false
     request = Request(offset: offset)
+  }
+
+  func requestWillFocus(_ range: Range<Int>) {
+    requestedRange = range
+  }
+
+  func focusChanged(_ range: Range<Int>, focused: Bool) {
+    if focused {
+      focusedRange = range
+      focusLeftView = false
+      if requestedRange == range {
+        requestedRange = nil
+      } else {
+        userFocusedText?(range)
+      }
+    } else if focusedRange == range {
+      focusedRange = nil
+    }
+  }
+
+  func focusedTextLeftView(_ range: Range<Int>) {
+    if focusedRange == range { focusLeftView = true }
   }
 
   public func cancel() {
@@ -92,7 +128,25 @@ public struct TextSelectionAction: Identifiable, Sendable {
   }
 }
 
+/// Source offsets that VoiceOver rotor entries target, with the namespace of those entries.
+struct TextRotorTargets {
+  let namespace: Namespace.ID
+  /// Sorted UTF-16 offsets. The id of each rotor entry is its offset.
+  let offsets: [Int]
+
+  func offset(in range: Range<Int>) -> Int? {
+    var low = 0
+    var high = offsets.count
+    while low < high {
+      let middle = (low + high) / 2
+      if offsets[middle] < range.lowerBound { low = middle + 1 } else { high = middle }
+    }
+    return low < offsets.count && offsets[low] < range.upperBound ? offsets[low] : nil
+  }
+}
+
 extension EnvironmentValues {
+  @Entry var textRotorTargets: TextRotorTargets? = nil
   @Entry var textAccessibilityFocus: TextAccessibilityFocus? = nil
   @Entry var pageInteractionRange: Range<Int>? = nil
   @Entry var textTapAction: TextTapAction? = nil
@@ -120,6 +174,18 @@ extension TextualNamespace where Base: View {
   /// Directs VoiceOver to the text fragment that contains a requested source offset.
   @MainActor public func accessibilityFocus(_ model: TextAccessibilityFocus?) -> some View {
     base.environment(\.textAccessibilityFocus, model)
+  }
+
+  /// Marks the text fragment that contains each offset as the target of a VoiceOver rotor entry.
+  ///
+  /// The entry id is the offset, an `Int`. Create the entry with `AccessibilityRotorEntry(_:id:in:)`
+  /// and the same namespace. A fragment targets only the first offset in its range.
+  @MainActor public func accessibilityRotorTargets(
+    _ offsets: [Int], in namespace: Namespace.ID
+  ) -> some View {
+    base.environment(
+      \.textRotorTargets,
+      offsets.isEmpty ? nil : TextRotorTargets(namespace: namespace, offsets: offsets.sorted()))
   }
 
   /// Calls an action when the user taps text or a standalone attachment.
