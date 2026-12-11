@@ -36,6 +36,7 @@ struct StandaloneAttachment: View {
       .allowsHitTesting(onPage)
       .accessibilityElement(children: .combine)
       .modifier(FragmentAccessibilityFocus(range: range))
+      .modifier(FragmentPageVisibility(range: range))
       .modifier(StandaloneAttachmentActivation(action: content.link == nil ? textTapAction : nil, range: range))
       .accessibilityActions {
         ForEach(selectionActions.filter { $0.isAvailable(for: range) }) { action in

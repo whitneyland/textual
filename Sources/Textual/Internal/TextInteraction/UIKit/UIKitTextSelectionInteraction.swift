@@ -14,6 +14,7 @@
 
   struct UIKitTextSelectionInteraction: ViewModifier {
     @Environment(\.textSelection) private var textSelection
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     private let model: TextSelectionModel
 
     init(model: TextSelectionModel) {
@@ -22,13 +23,17 @@
 
     func body(content: Content) -> some View {
       content.overlayPreferenceValue(OverflowFrameKey.self) { frames in
-        UIKitTextInteractionOverlay(
-          model: model, overflowFrames: frames, allowsSelection: textSelection.allowsSelection
-        )
-          .id(textSelection.allowsSelection)
-          // The rendered fragments expose text, links, and accessible actions. This overlay
-          // handles touch selection and must not appear as a duplicate editable text field.
-          .accessibilityHidden(true)
+        // VoiceOver gestures do not reach the selection gestures, and the overlay still adds an
+        // empty stop. VoiceOver users copy and ask through the actions of each text fragment.
+        if !voiceOverEnabled {
+          UIKitTextInteractionOverlay(
+            model: model, overflowFrames: frames, allowsSelection: textSelection.allowsSelection
+          )
+            .id(textSelection.allowsSelection)
+            // The rendered fragments expose text, links, and accessible actions. This overlay
+            // handles touch selection and must not appear as a duplicate editable text field.
+            .accessibilityHidden(true)
+        }
       }
     }
   }

@@ -76,6 +76,19 @@
       fatalError("init(coder:) has not been implemented")
     }
 
+    // UIKit exposes a `UITextInput` view to VoiceOver as a text area, even when SwiftUI hides
+    // the overlay. The view covers the text and the controls on top of it, so it took every
+    // VoiceOver touch and spoke a few characters. The rendered fragments expose the text.
+    override var isAccessibilityElement: Bool {
+      get { false }
+      set {}
+    }
+
+    override var accessibilityElementsHidden: Bool {
+      get { true }
+      set {}
+    }
+
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
       for exclusionRect in exclusionRects {
         if exclusionRect.contains(point) {
