@@ -53,7 +53,9 @@ extension StructuredText {
         marker: .init(
           marker
             .opacity(hidesMarker ? 0 : 1)
-            .accessibilityHidden(hidesMarker)
+            // A bullet is decoration. VoiceOver must not stop on it and read the symbol name.
+            // A counter, such as "a." or "ii.", gives the position, so VoiceOver reads it.
+            .accessibilityHidden(hidesMarker || !markerIsCounter)
         ),
         block: .init(
           BlockContent(
@@ -78,6 +80,13 @@ extension StructuredText {
             )
           )
         )
+    }
+
+    private var markerIsCounter: Bool {
+      switch content.listMarkerType(for: intent) {
+      case .decimal, .lowerAlpha, .upperAlpha, .lowerRoman, .upperRoman: true
+      case .disc, .circle, .square, nil: false
+      }
     }
 
     private var ordinal: Int {
