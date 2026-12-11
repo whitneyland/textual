@@ -40,6 +40,8 @@ struct TextDecorationBackground: ViewModifier {
     let sourceMap: TextSourceMap
 
     @Environment(\.textBreakKind) private var breakKind
+    @Environment(\.tableScrollContentSpace) private var scrollSpace
+    @Environment(\.scrollContentTop) private var scrollTop
     @State private var bucket = TextDecorationBucket()
     @State private var registeredModel: TextDecorationModel?
 
@@ -76,11 +78,12 @@ struct TextDecorationBackground: ViewModifier {
     }
 
     private func fragmentFrame(in geometry: GeometryProxy) -> CGRect {
-      if let coordinateSpace = model.coordinateSpace {
-        return geometry.frame(in: coordinateSpace)
-      } else {
-        return geometry.frame(in: .global)
-      }
+      let frame = model.coordinateSpace.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)
+      // A horizontal scroll view can align its content to a pixel. Y stays in layout coordinates.
+      // X stays in reader coordinates so horizontal scrolling still moves the measured bounds.
+      guard let scrollSpace, let scrollTop else { return frame }
+      let y = scrollTop + geometry.frame(in: .named(scrollSpace)).minY
+      return CGRect(x: frame.minX, y: y, width: frame.width, height: frame.height)
     }
   }
 
