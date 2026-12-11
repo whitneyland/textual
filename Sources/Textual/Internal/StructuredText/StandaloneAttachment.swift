@@ -132,7 +132,7 @@ private struct StandaloneAttachmentActivation: ViewModifier {
     var body: some View {
       GeometryReader { geometry in
         let bounds = CGRect(origin: .zero, size: geometry.size)
-        let frame = model.coordinateSpace.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)
+        let frame = geometry.breakFrame(in: model)
         let decorations = bucket.decorations
         let update = Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
                             frame: frame, isInTable: breakKind == .tableRow, decorations: decorations)

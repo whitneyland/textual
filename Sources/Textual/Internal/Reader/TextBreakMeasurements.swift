@@ -1,13 +1,19 @@
 import SwiftUI
 
 extension EnvironmentValues {
+  /// The content space of a horizontal scroll view that measures page breaks.
   @Entry var tableScrollContentSpace: Namespace.ID? = nil
+  /// The top of that scroll view in the reader coordinate space, before pixel alignment.
+  @Entry var scrollContentTop: CGFloat? = nil
   @Entry var textBreakKind: TextViewportBreakUnit.Kind = .line
 }
 
 extension GeometryProxy {
+  /// The origin is in the reader coordinate space. The size is the layout size, because the
+  /// size of a converted rectangle can differ from the layout size in its last bits.
   @MainActor func breakFrame(in model: TextDecorationModel) -> CGRect {
-    model.coordinateSpace.map { frame(in: $0) } ?? frame(in: .global)
+    let converted = model.coordinateSpace.map { frame(in: $0) } ?? frame(in: .global)
+    return CGRect(origin: converted.origin, size: size)
   }
 }
 

@@ -40,6 +40,7 @@ public struct Overflow<Content: View>: View {
   @Namespace private var tableContentSpace
   @State private var containerWidth: CGFloat?
   @State private var contentHeight: CGFloat?
+  @State private var scrollTop: CGFloat?
   @State private var position = ScrollPosition(idType: Never.self)
   @State private var tracking = OverflowScrollTracking()
   @Environment(\.textScrollInteraction) private var scrollInteraction
@@ -98,6 +99,14 @@ public struct Overflow<Content: View>: View {
         .coordinateSpace(.named(tableContentSpace))
         .environment(\.tableScrollContentSpace,
                      decorationModel?.measuresPageBreaks == true ? tableContentSpace : nil)
+        .environment(\.scrollContentTop, decorationModel?.measuresPageBreaks == true ? scrollTop : nil)
+      }
+      .onGeometryChange(for: CGFloat?.self, of: { [measures = decorationModel?.measuresPageBreaks == true,
+                                                  space = decorationModel?.coordinateSpace] geometry in
+        guard measures else { return nil }
+        return (space.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)).minY
+      }) { top in
+        scrollTop = top
       }
       .overlayPreferenceValue(ScrollTableRowBreaks.self) { byScrollView in
         if let rows = byScrollView[tableContentSpace], let decorationModel {
