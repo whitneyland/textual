@@ -47,8 +47,7 @@ enum TextViewportGeometry: Equatable {
     return frame.minY < verticalRange.upperBound && verticalRange.lowerBound < frame.maxY
   }
 
-  func breakUnits() -> [TextViewportBreakUnit] {
-    guard affectsBreaks else { return [] }
+  func measuredUnits() -> [TextViewportBreakUnit] {
     switch self {
     case .attachment(let sourceRange, let frame, _):
       guard !frame.isEmpty else { return [] }

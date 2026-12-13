@@ -38,7 +38,7 @@
       guard !clipped.isEmpty else { return nil }
       let visible = lines.compactMap { line -> TextViewportBreakUnit? in
         let range = line.sourceRange.clamped(to: clipped)
-        guard line.kind == .line, !range.isEmpty else { return nil }
+        guard !range.isEmpty, line.kind != .attachment else { return nil }
         return .init(sourceRange: range, frame: line.frame, kind: line.kind)
       }
       guard let first = visible.first, let last = visible.last else { return nil }
