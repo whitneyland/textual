@@ -75,12 +75,13 @@ public struct TextSelectionAction: Identifiable, Sendable {
 
 /// A one-time VoiceOver focus request in document UTF-16 coordinates.
 @MainActor @Observable public final class TextAccessibilityFocus {
-  struct Request: Equatable {
-    let id = UUID()
-    let offset: Int
+  public struct Request: Equatable {
+    public let id = UUID()
+    public let offset: Int
+    public let startsAtSentence: Bool
   }
 
-  var request: Request?
+  public private(set) var request: Request?
   /// The source range of the text that has VoiceOver focus.
   private var focusedRange: Range<Int>?
   /// True after the focused text scrolls out of view, for example after a three-finger scroll.
@@ -99,16 +100,16 @@ public struct TextSelectionAction: Identifiable, Sendable {
 
   public init() {}
 
-  public func focus(at offset: Int) {
+  public func focus(at offset: Int, startsAtSentence: Bool = false) {
     focusLeftView = false
-    request = Request(offset: offset)
+    request = Request(offset: offset, startsAtSentence: startsAtSentence)
   }
 
-  func requestWillFocus(_ range: Range<Int>) {
+  public func requestWillFocus(_ range: Range<Int>) {
     requestedRange = range
   }
 
-  func focusChanged(_ range: Range<Int>, focused: Bool) {
+  public func focusChanged(_ range: Range<Int>, focused: Bool) {
     if focused {
       focusedRange = range
       focusLeftView = false

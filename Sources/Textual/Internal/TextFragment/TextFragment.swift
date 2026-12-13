@@ -205,7 +205,16 @@ struct FragmentPageVisibility: ViewModifier {
   let range: Range<Int>?
 
   func body(content: Content) -> some View {
-    content.accessibilityHidden(pageRange.map { $0.isEmpty || range?.overlaps($0) != true } ?? false)
+    let hidden = pageRange.map { $0.isEmpty || range?.overlaps($0) != true } ?? false
+    if hidden && ProcessInfo.processInfo.arguments.contains("--omit-passages") {
+      content.accessibilityRepresentation { EmptyView() }
+    } else if ProcessInfo.processInfo.arguments.contains("--trace-passages") {
+      content
+        .accessibilityIdentifier("diagnose-page-\(pageRange?.lowerBound ?? -1)-source-\(range?.lowerBound ?? -1)-hidden-\(hidden)")
+        .accessibilityHidden(hidden)
+    } else {
+      content.accessibilityHidden(hidden)
+    }
   }
 }
 

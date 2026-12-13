@@ -188,6 +188,24 @@ public final class TextDecorationModel {
     }
   }
 
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    /// Snapshots just the visible text fragments, in document order. Reuse the
+    /// page planner's measured line ranges so a wrap never changes source text.
+    public func passages(in range: Range<Int>) -> [TextPassageGeometry] {
+      guard !range.isEmpty else { return [] }
+      return buckets.values.compactMap { bucket -> TextPassageGeometry? in
+        guard bucket.sourceRange.overlaps(range),
+          case .text(let layout, let map, let origin, let frame, .line) = bucket.currentViewportGeometry
+        else { return nil }
+        let location = CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY)
+        return TextPassageGeometry(
+          layout: LiveTextLayout(base: layout, origin: location), sourceMap: map,
+          lines: bucket.breakUnits, visibleRange: range
+        )
+      }.sorted { $0.sourceRange.lowerBound < $1.sourceRange.lowerBound }
+    }
+  #endif
+
   /// A source offset to focus after a page change. Prefer a fragment that starts on the page.
   /// When the page has only a continuation, return a visible offset inside the carried fragment.
   public func firstAccessibilityOffset(in page: Range<Int>) -> Int? {
