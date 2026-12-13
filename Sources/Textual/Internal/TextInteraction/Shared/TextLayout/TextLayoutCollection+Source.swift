@@ -76,12 +76,12 @@
     }
 
     /// The first and last selectable slices whose complete source lies on the page.
-    func selectableRange(in page: Range<Int>) -> TextRange? {
+    func selectableRange(in page: Range<Int>, intersecting target: Range<Int>? = nil) -> TextRange? {
       guard !page.isEmpty else { return nil }
       var start: TextPosition?
       var end: TextPosition?
       for (layoutIndex, layout) in layouts.enumerated() {
-        guard let map = layout.sourceMap, let local = map.layoutRange(forSourceRange: page),
+        guard let map = layout.sourceMap, let local = map.layoutRange(forSourceRange: target?.clamped(to: page) ?? page),
           !local.isEmpty else { continue }
         for (lineIndex, line) in layout.lines.enumerated() where line.characterRange.overlaps(local) {
           for (runIndex, run) in line.runs.enumerated() {
