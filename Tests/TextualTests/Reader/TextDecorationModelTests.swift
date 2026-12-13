@@ -180,4 +180,33 @@ struct TextDecorationModelTests {
     #expect(model.frames.isEmpty)
   }
 
+  @Test func breakRegistrationSendsUnitsThatAChangeActionMissed() async throws {
+    let model = TextDecorationModel()
+    let registration = TextBreakRegistration()
+    func row(height: CGFloat) -> TextViewportBreakUnit {
+      .init(sourceRange: 0..<10, frame: CGRect(x: 0, y: 100, width: 150, height: height), kind: .tableRow)
+    }
+
+    registration.record([row(height: 39)], for: model)
+    #expect(model.breakUnits(in: 0..<10).isEmpty)
+    registration.mount()
+    #expect(model.breakUnits(in: 0..<10) == [row(height: 39)])
+
+    // The view body has new units, and the change action does not run.
+    registration.record([row(height: 95.5)], for: model)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.breakUnits(in: 0..<10) == [row(height: 95.5)])
+
+    let next = TextDecorationModel()
+    registration.record([row(height: 95.5)], for: next)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.breakUnits(in: 0..<10).isEmpty)
+    #expect(next.breakUnits(in: 0..<10) == [row(height: 95.5)])
+
+    registration.unmount()
+    registration.record([row(height: 20)], for: next)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(next.breakUnits(in: 0..<10).isEmpty)
+  }
+
 }

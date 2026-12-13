@@ -40,13 +40,61 @@ struct TextBreakBounds: ViewModifier {
   }
 }
 
-struct TextBreakMeasurements: View {
-  private final class Owner {}
+/// The break units that one view gives to a model.
+///
+/// SwiftUI can skip an `onChange` action when the value changes again in the same update. The model
+/// then keeps an old frame, for example the frame of a table row from before its image had a size.
+/// The view body records its newest units here, and a deferred pass sends them to the model when
+/// the action did not.
+@MainActor final class TextBreakRegistration {
+  private var model: TextDecorationModel?
+  private var units: [TextViewportBreakUnit] = []
+  private weak var registered: TextDecorationModel?
+  private var applied: [TextViewportBreakUnit]?
+  private var isMounted = false
+  private var isScheduled = false
 
+  /// Records the units of the newest view body.
+  func record(_ units: [TextViewportBreakUnit], for model: TextDecorationModel) {
+    self.model = model
+    self.units = units
+    guard isMounted, !isScheduled, registered !== model || applied != units else { return }
+    isScheduled = true
+    Task { @MainActor [weak self] in
+      self?.isScheduled = false
+      self?.apply()
+    }
+  }
+
+  func mount() {
+    isMounted = true
+    apply()
+  }
+
+  /// Sends the recorded units to the model. A view that is not on screen gives no units.
+  func apply() {
+    guard isMounted, let model else { return }
+    let id = ObjectIdentifier(self)
+    if registered !== model {
+      registered?.setBreakUnits([], for: id)
+      registered = model
+    }
+    applied = units
+    model.setBreakUnits(units, for: id)
+  }
+
+  func unmount() {
+    isMounted = false
+    registered?.setBreakUnits([], for: ObjectIdentifier(self))
+    registered = nil
+    applied = nil
+  }
+}
+
+struct TextBreakMeasurements: View {
   let model: TextDecorationModel
   let units: [TextViewportBreakUnit]
-  @State private var owner = Owner()
-  @State private var registeredModel: TextDecorationModel?
+  @State private var registration = TextBreakRegistration()
 
   private struct Update: Equatable {
     let model: ObjectIdentifier
@@ -54,19 +102,13 @@ struct TextBreakMeasurements: View {
   }
 
   var body: some View {
+    let _ = registration.record(units, for: model)
     Color.clear
       .onChange(of: Update(model: ObjectIdentifier(model), units: units), initial: true) {
-        let id = ObjectIdentifier(owner)
-        if registeredModel !== model {
-          registeredModel?.setBreakUnits([], for: id)
-          registeredModel = model
-        }
-        model.setBreakUnits(units, for: id)
+        registration.mount()
       }
-      .onDisappear {
-        registeredModel?.setBreakUnits([], for: ObjectIdentifier(owner))
-        registeredModel = nil
-      }
+      .onAppear { registration.mount() }
+      .onDisappear { registration.unmount() }
   }
 }
 
