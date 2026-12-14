@@ -193,7 +193,7 @@ struct TextDecorationBackground: ViewModifier {
       static func dismantleUIView(_ view: DecorationView, coordinator: ()) { view.stop() }
     }
 
-    private final class DecorationView: UIView {
+    final class DecorationView: UIView {
       private var bucket: TextDecorationBucket?
       private weak var model: TextDecorationModel?
       private weak var scrollState: LargeTableScrollState?
@@ -230,12 +230,14 @@ struct TextDecorationBackground: ViewModifier {
         if let previous = self.bucket, previous !== bucket,
            previous.layerOwner == ObjectIdentifier(self) {
           previous.revealHorizontally = nil
+          previous.passageView = nil
           previous.viewportGeometry = nil
           previous.layerOwner = nil
         }
         self.bucket = bucket
         if bucket.layerOwner != ObjectIdentifier(self) {
           bucket.layerOwner = ObjectIdentifier(self)
+          bucket.passageView = self
           bucket.revealHorizontally = { [weak self] id in self?.revealHorizontally(id) ?? false }
         }
         bucket.viewportGeometry = .text(layout: layout, sourceMap: sourceMap, origin: origin,
@@ -262,6 +264,7 @@ struct TextDecorationBackground: ViewModifier {
         generation += 1
         if bucket?.layerOwner == ObjectIdentifier(self) {
           bucket?.revealHorizontally = nil
+          bucket?.passageView = nil
           bucket?.viewportGeometry = nil
           bucket?.layerOwner = nil
         }
@@ -278,30 +281,42 @@ struct TextDecorationBackground: ViewModifier {
       private func revealHorizontally(_ id: TextDecoration.ID) -> Bool {
         guard let rects = decorationRects[id], let first = rects.first else { return false }
         let rect = rects.dropFirst().reduce(first) { $0.union($1) }
+        return revealHorizontally(rect)
+      }
+
+      var horizontalScroller: UIScrollView? {
         var ancestor = superview
         while let view = ancestor {
-          if let scroll = view as? UIScrollView,
-             scroll.contentSize.width > scroll.bounds.width + 1 {
-            let target = convert(rect, to: scroll)
-            let visible = scroll.bounds.insetBy(dx: 8, dy: 0)
-            let delta: CGFloat
-            if target.minX < visible.minX { delta = target.minX - visible.minX }
-            else if target.maxX > visible.maxX { delta = target.maxX - visible.maxX }
-            else { return false }
-            let minimum = -scroll.adjustedContentInset.left
-            let maximum = max(minimum, scroll.contentSize.width - scroll.bounds.width
-                              + scroll.adjustedContentInset.right)
-            let x = min(maximum, max(minimum, scroll.contentOffset.x + delta))
-            guard abs(x - scroll.contentOffset.x) > 0.5 else { return false }
-            scroll.setContentOffset(CGPoint(x: x, y: scroll.contentOffset.y), animated: false)
-            // A native reveal is an explicit command, even when this section previously
-            // followed a different section's horizontal position.
-            scrollState?.offset = x
-            return true
+          if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 {
+            return scroll
           }
           ancestor = view.superview
         }
-        return false
+        return nil
+      }
+
+      @discardableResult
+      func revealHorizontally(_ rect: CGRect, alignWideContent: Bool = false) -> Bool {
+        guard let scroll = horizontalScroller else { return false }
+        let target = convert(rect, to: scroll)
+        let visible = scroll.bounds.insetBy(dx: 8, dy: 0)
+        let delta: CGFloat
+        if alignWideContent && target.width > visible.width {
+          delta = effectiveUserInterfaceLayoutDirection == .rightToLeft
+            ? target.maxX - visible.maxX : target.minX - visible.minX
+        } else if target.minX < visible.minX { delta = target.minX - visible.minX }
+        else if target.maxX > visible.maxX { delta = target.maxX - visible.maxX }
+        else { return false }
+        let minimum = -scroll.adjustedContentInset.left
+        let maximum = max(minimum, scroll.contentSize.width - scroll.bounds.width
+                          + scroll.adjustedContentInset.right)
+        let x = min(maximum, max(minimum, scroll.contentOffset.x + delta))
+        guard abs(x - scroll.contentOffset.x) > 0.5 else { return false }
+        scroll.setContentOffset(CGPoint(x: x, y: scroll.contentOffset.y), animated: false)
+        // A native reveal is an explicit command, even when this section previously
+        // followed a different section's horizontal position.
+        scrollState?.offset = x
+        return true
       }
 
       private func refresh() {

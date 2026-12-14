@@ -153,7 +153,9 @@ struct FragmentAccessibilityFocus: ViewModifier {
   }
 
   @ViewBuilder private func focusable(_ content: Content) -> some View {
-    if voiceOverEnabled, let focus, let range {
+    // A page host holds the entire section. Binding hidden fragments to
+    // VoiceOver focus can keep SwiftUI laying out an SVG spread indefinitely.
+    if voiceOverEnabled, let focus, let range, pageRange?.overlaps(range) != false {
       content
         .accessibilityFocused($isFocused)
         .onChange(of: isFocused) { _, focused in focus.focusChanged(range, focused: focused) }

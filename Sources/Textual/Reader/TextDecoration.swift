@@ -175,9 +175,9 @@ public final class TextDecorationModel {
     guard !sourceRange.isEmpty, verticalRange?.isEmpty != true else { return [] }
     let textUnits = buckets.values.flatMap { bucket -> [TextViewportBreakUnit] in
       guard bucket.sourceRange.overlaps(sourceRange), let geometry = bucket.currentViewportGeometry,
-        geometry.intersects(verticalRange)
+        geometry.affectsBreaks, geometry.intersects(verticalRange)
       else { return [] }
-      return bucket.breakUnits.filter { $0.intersects(sourceRange, verticalRange: verticalRange) }
+      return bucket.measuredUnits.filter { $0.intersects(sourceRange, verticalRange: verticalRange) }
     }
     let blockUnits = measuredBreakUnits.values.flatMap {
       $0.filter { $0.intersects(sourceRange, verticalRange: verticalRange) }
@@ -189,20 +189,39 @@ public final class TextDecorationModel {
   }
 
   #if TEXTUAL_ENABLE_TEXT_SELECTION
+    /// The rendered attachment for a standalone break unit in this host.
+    public func standaloneAttachment(in range: Range<Int>) -> (any Attachment)? {
+      buckets.values.first { $0.sourceRange == range && $0.attachment != nil }?.attachment?.base
+    }
+
     /// Snapshots just the visible text fragments, in document order. Reuse the
-    /// page planner's measured line ranges so a wrap never changes source text.
+    /// page planner's line ranges, including code. Each table cell supplies its
+    /// own lines for navigation. Only complete rows participate in pagination.
     public func passages(in range: Range<Int>) -> [TextPassageGeometry] {
       guard !range.isEmpty else { return [] }
       return buckets.values.compactMap { bucket -> TextPassageGeometry? in
         guard bucket.sourceRange.overlaps(range),
-          case .text(let layout, let map, let origin, let frame, .line) = bucket.currentViewportGeometry
+          case .text(let layout, let map, let origin, let frame, let kind) = bucket.currentViewportGeometry,
+          kind == .line || kind == .codeLine || kind == .tableRow
         else { return nil }
         let location = CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY)
-        return TextPassageGeometry(
+        var passage = TextPassageGeometry(
           layout: LiveTextLayout(base: layout, origin: location), sourceMap: map,
-          lines: bucket.breakUnits, visibleRange: range
+          lines: bucket.measuredUnits, visibleRange: range
         )
+        #if canImport(UIKit)
+          if kind == .tableRow || kind == .codeLine {
+            passage?.overflow = .init(model: self, bucket: bucket, fragmentX: frame.minX)
+          }
+        #endif
+        return passage
       }.sorted { $0.sourceRange.lowerBound < $1.sourceRange.lowerBound }
+    }
+  #endif
+
+  #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(UIKit)
+    func passageBucket(at offset: Int) -> TextDecorationBucket? {
+      buckets.values.first { $0.sourceRange.lowerBound == offset && $0.passageView != nil }
     }
   #endif
 
@@ -406,24 +425,28 @@ public final class TextDecorationModel {
 final class TextDecorationBucket {
   var decorations: [TextDecoration] = []
   @ObservationIgnored var sourceRange: Range<Int> = 0..<0
+  #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(UIKit)
+    @ObservationIgnored weak var passageView: DecorationView?
+  #endif
+  @ObservationIgnored var attachment: AnyAttachment?
   @ObservationIgnored var layerOwner: ObjectIdentifier?
   @ObservationIgnored var revealHorizontally: ((TextDecoration.ID) -> Bool)?
   @ObservationIgnored weak var registeredModel: TextDecorationModel?
   @ObservationIgnored var viewportGeometry: TextViewportGeometry? {
     didSet {
       guard oldValue != viewportGeometry else { return }
-      cachedBreakUnits = nil
+      cachedMeasuredUnits = nil
       if oldValue?.affectsBreaks == true || viewportGeometry?.affectsBreaks == true {
         registeredModel?.didChangeBreakGeometry?()
       }
     }
   }
-  @ObservationIgnored private var cachedBreakUnits: [TextViewportBreakUnit]?
+  @ObservationIgnored private var cachedMeasuredUnits: [TextViewportBreakUnit]?
 
-  var breakUnits: [TextViewportBreakUnit] {
-    if let cachedBreakUnits { return cachedBreakUnits }
-    let units = currentViewportGeometry?.breakUnits() ?? []
-    cachedBreakUnits = units
+  var measuredUnits: [TextViewportBreakUnit] {
+    if let cachedMeasuredUnits { return cachedMeasuredUnits }
+    let units = currentViewportGeometry?.measuredUnits() ?? []
+    cachedMeasuredUnits = units
     return units
   }
 

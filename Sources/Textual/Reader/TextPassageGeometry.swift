@@ -1,5 +1,8 @@
 #if TEXTUAL_ENABLE_TEXT_SELECTION
   import SwiftUI
+  #if canImport(UIKit)
+    import UIKit
+  #endif
 
   /// The visible portion of a measured text fragment. Offsets are absolute UTF-16
   /// document positions. Rectangles use the decoration model's coordinate space.
@@ -30,6 +33,45 @@
     private let fragment: Fragment
     private let map: TextSourceMap
 
+    #if canImport(UIKit)
+      /// Scrolling can change without replacing the passage. Keep the measured
+      /// coordinate system and follow the current renderer for this fragment.
+      @MainActor public final class HorizontalOverflow {
+        private weak var model: TextDecorationModel?
+        private weak var bucket: TextDecorationBucket?
+        private let sourceOffset: Int
+        private let fragmentX: CGFloat
+
+        init(model: TextDecorationModel, bucket: TextDecorationBucket, fragmentX: CGFloat) {
+          self.model = model
+          self.bucket = bucket
+          self.sourceOffset = bucket.sourceRange.lowerBound
+          self.fragmentX = fragmentX
+        }
+
+        private var view: DecorationView? {
+          // SwiftUI can remount a fragment without changing the page range.
+          if bucket?.registeredModel !== model || bucket?.sourceRange.lowerBound != sourceOffset {
+            bucket = model?.passageBucket(at: sourceOffset)
+          }
+          return bucket?.passageView
+        }
+
+        public func viewport(in container: UIView) -> (bounds: CGRect, originX: CGFloat)? {
+          guard let view, view.window === container.window, let scroll = view.horizontalScroller else { return nil }
+          return (scroll.convert(scroll.bounds, to: container),
+                  view.convert(view.bounds, to: container).minX - fragmentX)
+        }
+
+        /// Reveal a rectangle in the same coordinates as the measured lines.
+        public func reveal(_ rect: CGRect) {
+          view?.revealHorizontally(rect.offsetBy(dx: -fragmentX, dy: 0), alignWideContent: true)
+        }
+      }
+
+      public internal(set) var overflow: HorizontalOverflow?
+    #endif
+
     init?(
       layout: any TextLayout, sourceMap: TextSourceMap, lines: [TextViewportBreakUnit],
       visibleRange: Range<Int>
@@ -38,7 +80,7 @@
       guard !clipped.isEmpty else { return nil }
       let visible = lines.compactMap { line -> TextViewportBreakUnit? in
         let range = line.sourceRange.clamped(to: clipped)
-        guard line.kind == .line, !range.isEmpty else { return nil }
+        guard !range.isEmpty, line.kind != .attachment else { return nil }
         return .init(sourceRange: range, frame: line.frame, kind: line.kind)
       }
       guard let first = visible.first, let last = visible.last else { return nil }
@@ -60,7 +102,11 @@
         let bounds = selectionRects(in: part).reduce(CGRect.null) { $0.union($1.rect) }
         return .init(sourceRange: part, frame: bounds.isNull ? line.frame : bounds, kind: line.kind)
       }
-      return Self(layout: layout, sourceMap: map, lines: units, visibleRange: clipped)
+      var result = Self(layout: layout, sourceMap: map, lines: units, visibleRange: clipped)
+      #if canImport(UIKit)
+        result?.overflow = overflow
+      #endif
+      return result
     }
 
     // A SwiftUI run slice can span multiple UTF-16 units. Keep the entire
