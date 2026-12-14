@@ -58,7 +58,7 @@ struct StandaloneAttachment: View {
       }
       .overlay {
         if let decorationModel {
-          StandaloneAttachmentDecoration(model: decorationModel, sourceRange: range)
+          StandaloneAttachmentDecoration(model: decorationModel, sourceRange: range, attachment: attachment)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -117,6 +117,7 @@ private struct StandaloneAttachmentActivation: ViewModifier {
 
     let model: TextDecorationModel
     let sourceRange: Range<Int>
+    let attachment: AnyAttachment
 
     @State private var bucket = TextDecorationBucket()
     @State private var registeredModel: TextDecorationModel?
@@ -126,6 +127,7 @@ private struct StandaloneAttachmentActivation: ViewModifier {
       let sourceRange: Range<Int>
       let frame: CGRect
       let isInTable: Bool
+      let attachment: AnyAttachment
       let decorations: [TextDecoration]
     }
 
@@ -135,7 +137,8 @@ private struct StandaloneAttachmentActivation: ViewModifier {
         let frame = geometry.breakFrame(in: model)
         let decorations = bucket.decorations
         let update = Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
-                            frame: frame, isInTable: breakKind == .tableRow, decorations: decorations)
+                            frame: frame, isInTable: breakKind == .tableRow, attachment: attachment,
+                            decorations: decorations)
 
         ZStack(alignment: .topLeading) {
           ForEach(decorations.filter { $0.target != .text }) { decoration in
@@ -154,12 +157,18 @@ private struct StandaloneAttachmentActivation: ViewModifier {
           } else if bucket.sourceRange != sourceRange {
             model.register(bucket, sourceRange: sourceRange)
           }
-          bucket.viewportGeometry = .attachment(
+          // A rendered image can replace a placeholder without changing its size.
+          let geometry = TextViewportGeometry.attachment(
             sourceRange: sourceRange, frame: frame, isInTable: update.isInTable
           )
+          let replaced = bucket.attachment != attachment && bucket.viewportGeometry == geometry
+          bucket.attachment = attachment
+          bucket.viewportGeometry = geometry
+          if replaced && geometry.affectsBreaks { model.didChangeBreakGeometry?() }
           report(frame)
         }
         .onDisappear {
+          bucket.attachment = nil
           bucket.viewportGeometry = nil
           registeredModel?.unregister(bucket)
           registeredModel = nil
