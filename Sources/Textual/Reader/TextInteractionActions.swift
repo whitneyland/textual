@@ -22,9 +22,18 @@ public struct TextTap: Hashable, Sendable {
 /// own taps. A tap while text is selected clears the selection without calling the action.
 public struct TextTapAction: Sendable {
   let handler: @MainActor @Sendable (TextTap) -> Void
+  let accessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)?
 
   public init(_ handler: @escaping @MainActor @Sendable (TextTap) -> Void) {
+    self.init(accessibilityActionName: nil, handler: handler)
+  }
+
+  init(
+    accessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)?,
+    handler: @escaping @MainActor @Sendable (TextTap) -> Void
+  ) {
     self.handler = handler
+    self.accessibilityActionName = accessibilityActionName
   }
 
   @MainActor func callAsFunction(_ tap: TextTap) {
@@ -175,7 +184,6 @@ extension EnvironmentValues {
   @Entry var pageInteractionRange: Range<Int>? = nil
   @Entry var textTapAction: TextTapAction? = nil
   @Entry var attachmentTapAction: TextTapAction? = nil
-  @Entry var attachmentAccessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil
   @Entry var textSelectionActions: [TextSelectionAction] = []
   @Entry var attachmentContextMenuActions: [TextSelectionAction] = []
 }
@@ -249,8 +257,10 @@ extension TextualNamespace where Base: View {
     accessibilityActionName: (@MainActor @Sendable (Range<Int>) -> String?)? = nil,
     perform action: @escaping @MainActor @Sendable (TextTap) -> Void
   ) -> some View {
-    base.environment(\.attachmentTapAction, TextTapAction(action))
-      .environment(\.attachmentAccessibilityActionName, accessibilityActionName)
+    base.environment(
+      \.attachmentTapAction,
+      TextTapAction(accessibilityActionName: accessibilityActionName, handler: action)
+    )
   }
 
   /// Adds actions to the edit menu of a text selection.

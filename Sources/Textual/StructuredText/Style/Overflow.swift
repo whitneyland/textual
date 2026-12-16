@@ -77,6 +77,7 @@ public struct Overflow<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
 
     case .scroll:
+      let measuresPageBreaks = decorationModel?.measuresPageBreaks == true
       ScrollView(.horizontal) {
         ZStack(alignment: .topLeading) {
           // Update the scroll view height when the content height changes
@@ -97,16 +98,8 @@ public struct Overflow<Content: View>: View {
         }
         .frame(minWidth: codeState?.minimumWidths.first ?? 0, alignment: .leading)
         .coordinateSpace(.named(tableContentSpace))
-        .environment(\.tableScrollContentSpace,
-                     decorationModel?.measuresPageBreaks == true ? tableContentSpace : nil)
-        .environment(\.scrollContentTop, decorationModel?.measuresPageBreaks == true ? scrollTop : nil)
-      }
-      .onGeometryChange(for: CGFloat?.self, of: { [measures = decorationModel?.measuresPageBreaks == true,
-                                                  space = decorationModel?.coordinateSpace] geometry in
-        guard measures else { return nil }
-        return (space.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)).minY
-      }) { top in
-        scrollTop = top
+        .environment(\.tableScrollContentSpace, measuresPageBreaks ? tableContentSpace : nil)
+        .environment(\.scrollContentTop, measuresPageBreaks ? scrollTop : nil)
       }
       .overlayPreferenceValue(ScrollTableRowBreaks.self) { byScrollView in
         if let rows = byScrollView[tableContentSpace], let decorationModel {
@@ -151,14 +144,18 @@ public struct Overflow<Content: View>: View {
         }
         if phase == .interacting { scrollInteraction?() }
       }
-      // Propagate gesture exclusion area
       .background(
         GeometryReader { geometry in
+          let top = measuresPageBreaks ? decorationModel.map { geometry.breakFrame(in: $0).minY } : nil
           Color.clear
+            // Propagate gesture exclusion area
             .preference(
               key: OverflowFrameKey.self,
               value: [geometry.frame(in: .textContainer)]
             )
+            .onChange(of: top, initial: true) { _, top in
+              scrollTop = top
+            }
         }
       )
     }
