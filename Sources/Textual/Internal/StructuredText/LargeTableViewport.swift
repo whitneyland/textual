@@ -46,9 +46,17 @@ final class LargeTableScrollCoordinator {
   }
 }
 
+struct TextScrollInteraction: Sendable {
+  let action: @MainActor @Sendable () -> Void
+
+  @MainActor func callAsFunction() {
+    action()
+  }
+}
+
 extension EnvironmentValues {
   @Entry var largeTableScrollCoordinator: LargeTableScrollCoordinator? = nil
-  @Entry var textScrollInteraction: (@MainActor @Sendable () -> Void)? = nil
+  @Entry var textScrollInteraction: TextScrollInteraction? = nil
 }
 
 private struct SharedTableScrolling: ViewModifier {
@@ -70,7 +78,7 @@ extension TextualNamespace where Base: View {
   @MainActor public func onScrollInteraction(
     perform action: @escaping @MainActor @Sendable () -> Void
   ) -> some View {
-    base.environment(\.textScrollInteraction, action)
+    base.environment(\.textScrollInteraction, TextScrollInteraction(action: action))
   }
 }
 

@@ -31,7 +31,6 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textSelectionActions) private var selectionActions
   @Environment(\.pageInteractionRange) private var pageRange
   @Environment(\.attachmentTapAction) private var attachmentTapAction
-  @Environment(\.attachmentAccessibilityActionName) private var attachmentActionName
   @State private var textBuilder: TextBuilder?
 
   private let content: Content
@@ -77,10 +76,11 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
             Button(action.title) { action.handler(range) }
           }
         }
-        if let attachmentTapAction, let attachmentActionName, let sourceMap {
+        if let attachmentTapAction, let nameForRange = attachmentTapAction.accessibilityActionName,
+          let sourceMap {
           ForEach(objectAttachmentRanges(in: sourceMap), id: \.lowerBound) { range in
             if pageRange.map({ range.clamped(to: $0) == range }) ?? true,
-              let name = attachmentActionName(range) {
+              let name = nameForRange(range) {
               Button(name) { attachmentTapAction(TextTap(sourceRange: range)) }
             }
           }
