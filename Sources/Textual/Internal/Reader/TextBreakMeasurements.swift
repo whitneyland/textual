@@ -12,7 +12,12 @@ extension GeometryProxy {
   /// The origin is in the reader coordinate space. The size is the layout size, because the
   /// size of a converted rectangle can differ from the layout size in its last bits.
   @MainActor func breakFrame(in model: TextDecorationModel) -> CGRect {
-    let converted = model.coordinateSpace.map { frame(in: $0) } ?? frame(in: .global)
+    breakFrame(in: model.coordinateSpace)
+  }
+
+  /// The break frame in `space`, or in the global coordinate space when `space` is `nil`.
+  func breakFrame(in space: TextCoordinateSpace?) -> CGRect {
+    let converted = space.map { frame(in: $0.namedCoordinateSpace) } ?? frame(in: .global)
     return CGRect(origin: converted.origin, size: size)
   }
 }
@@ -25,16 +30,22 @@ struct TextBreakBounds: ViewModifier {
   let kind: TextViewportBreakUnit.Kind
   var followsSource = false
 
+  @State private var frame: CGRect?
+
   func body(content: Content) -> some View {
     content.background {
       if let model, model.measuresPageBreaks {
-        GeometryReader { geometry in
-          let frame = geometry.breakFrame(in: model)
-          TextBreakMeasurements(model: model, units: frame.height > 0
-            ? [.init(sourceRange: sourceRange, frame: frame, kind: kind, followsSource: followsSource)] : [])
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        let space = model.coordinateSpace
+        let units = frame.map { frame in
+          frame.height > 0
+            ? [TextViewportBreakUnit(sourceRange: sourceRange, frame: frame, kind: kind,
+                                     followsSource: followsSource)] : []
+        } ?? []
+        TextBreakMeasurements(model: model, units: units)
+          // Track the frame as layout moves the view, so the model does not keep an old position.
+          .onGeometryChange(for: CGRect.self, of: { $0.breakFrame(in: space) }) { frame = $0 }
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
     }
   }
@@ -120,20 +131,29 @@ struct TableRowBreakMeasurements: View {
   let model: TextDecorationModel
   let rows: [TextViewportBreakUnit]
 
+  @State private var top: CGFloat?
+
   var body: some View {
-    GeometryReader { geometry in
-      let top = scrollSpace.map { geometry.frame(in: .named($0)).minY }
-        ?? geometry.breakFrame(in: model).minY
-      let units = rows.map { row in
+    let space = model.coordinateSpace
+    let scrollSpace = self.scrollSpace
+    let units = top.map { top in
+      rows.map { row in
         TextViewportBreakUnit(sourceRange: row.sourceRange, frame: row.frame.offsetBy(dx: 0, dy: top),
                               kind: .tableRow)
       }
+    } ?? []
+    Group {
       if let scrollSpace {
         Color.clear.preference(key: ScrollTableRowBreaks.self, value: [scrollSpace: units])
       } else {
         TextBreakMeasurements(model: model, units: units)
       }
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    // Track the top as layout moves the table, so the model does not keep an old position.
+    .onGeometryChange(for: CGFloat.self, of: { geometry in
+      scrollSpace.map { geometry.frame(in: .named($0)).minY } ?? geometry.breakFrame(in: space).minY
+    }) { top = $0 }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }

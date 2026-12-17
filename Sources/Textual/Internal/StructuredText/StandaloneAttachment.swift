@@ -121,25 +121,23 @@ private struct StandaloneAttachmentActivation: ViewModifier {
 
     @State private var bucket = TextDecorationBucket()
     @State private var registeredModel: TextDecorationModel?
+    /// The newest frame. The bucket's geometry is cleared when the view disappears, so it cannot
+    /// supply the frame for a later update.
+    @State private var frame: CGRect?
 
     private struct Update: Equatable {
       let model: ObjectIdentifier
       let sourceRange: Range<Int>
-      let frame: CGRect
       let isInTable: Bool
       let attachment: AnyAttachment
       let decorations: [TextDecoration]
     }
 
     var body: some View {
+      let space = model.coordinateSpace
+      let decorations = bucket.decorations
       GeometryReader { geometry in
         let bounds = CGRect(origin: .zero, size: geometry.size)
-        let frame = geometry.breakFrame(in: model)
-        let decorations = bucket.decorations
-        let update = Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
-                            frame: frame, isInTable: breakKind == .tableRow, attachment: attachment,
-                            decorations: decorations)
-
         ZStack(alignment: .topLeading) {
           ForEach(decorations.filter { $0.target != .text }) { decoration in
             let resolved = ResolvedDecoration(decoration: decoration, rects: [bounds])
@@ -149,31 +147,44 @@ private struct StandaloneAttachmentActivation: ViewModifier {
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: update, initial: true) {
-          if registeredModel !== model {
-            registeredModel?.unregister(bucket)
-            registeredModel = model
-            model.register(bucket, sourceRange: sourceRange)
-          } else if bucket.sourceRange != sourceRange {
-            model.register(bucket, sourceRange: sourceRange)
-          }
-          // A rendered image can replace a placeholder without changing its size.
-          let geometry = TextViewportGeometry.attachment(
-            sourceRange: sourceRange, frame: frame, isInTable: update.isInTable
-          )
-          let replaced = bucket.attachment != attachment && bucket.viewportGeometry == geometry
-          bucket.attachment = attachment
-          bucket.viewportGeometry = geometry
-          if replaced && geometry.affectsBreaks { model.didChangeBreakGeometry?() }
-          report(frame)
-        }
-        .onDisappear {
-          bucket.attachment = nil
-          bucket.viewportGeometry = nil
-          registeredModel?.unregister(bucket)
-          registeredModel = nil
-        }
       }
+      // A frame read in the GeometryReader body was observed to keep an old position after the
+      // content above the attachment changed height. Track the frame instead, and apply each
+      // new frame from the geometry action.
+      .onGeometryChange(for: CGRect.self, of: { $0.breakFrame(in: space) }) { frame in
+        self.frame = frame
+        apply(frame: frame)
+      }
+      .onChange(of: Update(model: ObjectIdentifier(model), sourceRange: sourceRange,
+                           isInTable: breakKind == .tableRow, attachment: attachment,
+                           decorations: decorations), initial: true) {
+        if let frame { apply(frame: frame) }
+      }
+      .onDisappear {
+        bucket.attachment = nil
+        bucket.viewportGeometry = nil
+        registeredModel?.unregister(bucket)
+        registeredModel = nil
+      }
+    }
+
+    private func apply(frame: CGRect) {
+      if registeredModel !== model {
+        registeredModel?.unregister(bucket)
+        registeredModel = model
+        model.register(bucket, sourceRange: sourceRange)
+      } else if bucket.sourceRange != sourceRange {
+        model.register(bucket, sourceRange: sourceRange)
+      }
+      // A rendered image can replace a placeholder without changing its size.
+      let geometry = TextViewportGeometry.attachment(
+        sourceRange: sourceRange, frame: frame, isInTable: breakKind == .tableRow
+      )
+      let replaced = bucket.attachment != attachment && bucket.viewportGeometry == geometry
+      bucket.attachment = attachment
+      bucket.viewportGeometry = geometry
+      if replaced && geometry.affectsBreaks { model.didChangeBreakGeometry?() }
+      report(frame)
     }
 
     private func report(_ frame: CGRect) {
