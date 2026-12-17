@@ -291,6 +291,119 @@
       return Int(try #require(bitmap.data).load(as: UInt8.self))
     }
 
+    @MainActor @Observable final class Offset {
+      var height: CGFloat = 0
+    }
+
+    /// A block above the document whose height changes during layout.
+    private enum Lead {
+      case fixed(Offset)
+      /// Grows by `step` in each layout pass until it reaches `height`.
+      case growing(height: CGFloat, step: CGFloat)
+    }
+
+    private struct GrowingBlock: View {
+      let height: CGFloat
+      let step: CGFloat
+      @State private var current: CGFloat = 0
+
+      var body: some View {
+        Color.clear
+          .frame(height: current)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { measured in
+            if measured < height { current = min(height, measured + step) }
+          }
+      }
+    }
+
+    private struct MovingView: View {
+      let document: AttributedString
+      let model: TextDecorationModel
+      let lead: Lead
+
+      var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+          switch lead {
+          case .fixed(let offset): Color.clear.frame(height: offset.height)
+          case .growing(let height, let step): GrowingBlock(height: height, step: step)
+          }
+          StructuredText(parsed: document, sourceOffset: 41)
+            .textual.textDecorations(model)
+            .frame(width: 280, alignment: .leading)
+        }
+        .coordinateSpace(.named("standalone-test"))
+      }
+    }
+
+    private static let movingMarkdown = """
+      # Heading
+
+      ![Wide map](https://example.com/map.png)
+
+      ---
+
+      ```text
+      first
+      second
+      ```
+
+      | Name | Value |
+      | --- | --- |
+      | alpha | one |
+      | omega | two |
+
+      After.
+      """
+
+    private static let movingKinds: Set<TextViewportBreakUnit.Kind> = [
+      .line, .attachment, .separator, .codeLine, .tableRow
+    ]
+
+    private func measuredUnits(_ lead: Lead) async throws -> (UIViewController, TextDecorationModel) {
+      let model = TextDecorationModel(coordinateSpace: .named("standalone-test"))
+      model.measuresPageBreaks = true
+      let document = try Self.document(Self.movingMarkdown)
+      let host = try await RenderedLayouts.host(MovingView(document: document, model: model, lead: lead))
+      return (host, model)
+    }
+
+    /// Expects the same units, with each frame moved down by `dy` up to pixel alignment.
+    private func expectUnits(_ actual: [TextViewportBreakUnit], match expected: [TextViewportBreakUnit],
+                             movedBy dy: CGFloat) {
+      #expect(actual.map(\.sourceRange) == expected.map(\.sourceRange))
+      #expect(actual.map(\.kind) == expected.map(\.kind))
+      for (expected, actual) in zip(expected, actual) {
+        let label = "\(actual.kind) \(actual.sourceRange)"
+        #expect(abs(actual.frame.height - expected.frame.height) <= 0.5, "\(label)")
+        #expect(abs(actual.frame.minY - (expected.frame.minY + dy)) <= 0.5, "\(label)")
+      }
+    }
+
+    @Test func breakUnitsFollowAMoveWithoutAResize() async throws {
+      let offset = Offset()
+      let (host, model) = try await measuredUnits(.fixed(offset))
+      let sourceRange = 0..<400
+      let before = model.breakUnits(in: sourceRange)
+      #expect(Set(before.map(\.kind)) == Self.movingKinds)
+
+      offset.height = 139
+      try await RenderedLayouts.settle(host)
+      expectUnits(model.breakUnits(in: sourceRange), match: before, movedBy: 139)
+    }
+
+    @Test func breakUnitsMatchAStaticLayoutAfterABlockGrowsDuringLayout() async throws {
+      let offset = Offset()
+      offset.height = 139
+      let (_, reference) = try await measuredUnits(.fixed(offset))
+      // The block above the heading grows in three layout passes.
+      let (_, model) = try await measuredUnits(.growing(height: 139, step: 47))
+
+      let sourceRange = 0..<400
+      let expected = reference.breakUnits(in: sourceRange)
+      #expect(Set(expected.map(\.kind)) == Self.movingKinds)
+      expectUnits(model.breakUnits(in: sourceRange), match: expected, movedBy: 0)
+    }
+
     private static func document(_ markdown: String) throws -> AttributedString {
       var document = try AttributedStringMarkdownParser.markdown().attributedString(for: markdown)
       let parsed = document

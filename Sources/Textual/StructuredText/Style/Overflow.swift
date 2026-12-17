@@ -101,6 +101,13 @@ public struct Overflow<Content: View>: View {
         .environment(\.tableScrollContentSpace, measuresPageBreaks ? tableContentSpace : nil)
         .environment(\.scrollContentTop, measuresPageBreaks ? scrollTop : nil)
       }
+      // Track the top as layout moves the scroll view, so its lines and rows keep their position.
+      .onGeometryChange(for: CGFloat?.self, of: { [measures = measuresPageBreaks && decorationModel != nil,
+                                                   space = decorationModel?.coordinateSpace] geometry in
+        measures ? geometry.breakFrame(in: space).minY : nil
+      }) { top in
+        scrollTop = top
+      }
       .overlayPreferenceValue(ScrollTableRowBreaks.self) { byScrollView in
         if let rows = byScrollView[tableContentSpace], let decorationModel {
           TableRowBreakMeasurements(model: decorationModel, rows: rows)
@@ -146,16 +153,12 @@ public struct Overflow<Content: View>: View {
       }
       .background(
         GeometryReader { geometry in
-          let top = measuresPageBreaks ? decorationModel.map { geometry.breakFrame(in: $0).minY } : nil
           Color.clear
             // Propagate gesture exclusion area
             .preference(
               key: OverflowFrameKey.self,
               value: [geometry.frame(in: .textContainer)]
             )
-            .onChange(of: top, initial: true) { _, top in
-              scrollTop = top
-            }
         }
       )
     }

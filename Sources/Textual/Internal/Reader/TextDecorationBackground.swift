@@ -78,7 +78,7 @@ struct TextDecorationBackground: ViewModifier {
     }
 
     private func fragmentFrame(in geometry: GeometryProxy) -> CGRect {
-      let frame = model.coordinateSpace.map { geometry.frame(in: $0) } ?? geometry.frame(in: .global)
+      let frame = model.coordinateSpace.map { geometry.frame(in: $0.namedCoordinateSpace) } ?? geometry.frame(in: .global)
       // A horizontal scroll view can align its content to a pixel. Y stays in layout coordinates.
       // X stays in reader coordinates so horizontal scrolling still moves the measured bounds.
       guard let scrollSpace, let scrollTop else { return frame }

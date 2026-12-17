@@ -102,6 +102,26 @@ public struct TextViewportBreakUnit: Equatable, Sendable {
   }
 }
 
+/// A named coordinate space for the frames that a ``TextDecorationModel`` reports.
+///
+/// Create one with ``named(_:)``, using the name that the host view gives to
+/// `coordinateSpace(_:)`. The name is `Sendable`, so geometry callbacks can resolve the
+/// space outside the main actor.
+public struct TextCoordinateSpace: Sendable {
+  let name: any Hashable & Sendable
+
+  /// A coordinate space with the given name.
+  public static func named(_ name: some Hashable & Sendable) -> TextCoordinateSpace {
+    TextCoordinateSpace(name: name)
+  }
+
+  /// The SwiftUI coordinate space with this name.
+  public var namedCoordinateSpace: NamedCoordinateSpace {
+    func resolve(_ name: some Hashable) -> NamedCoordinateSpace { .named(name) }
+    return resolve(name)
+  }
+}
+
 /// The decorations for one or more ``StructuredText`` views.
 ///
 /// Attach a model with ``TextualNamespace/textDecorations(_:)``. When you set
@@ -277,7 +297,7 @@ public final class TextDecorationModel {
   @ObservationIgnored private var frozenReportedFrames: [TextDecoration.ID: [CGRect]]?
   #endif
 
-  @ObservationIgnored let coordinateSpace: NamedCoordinateSpace?
+  @ObservationIgnored let coordinateSpace: TextCoordinateSpace?
 
   @ObservationIgnored private var nativeLayers: [ObjectIdentifier: [TextDecoration]] = [:]
   @ObservationIgnored private var nativeOwners: [ObjectIdentifier: ObjectIdentifier] = [:]
@@ -308,7 +328,7 @@ public final class TextDecorationModel {
   ///
   /// - Parameter coordinateSpace: The coordinate space for decoration and line frames, usually
   ///   the content of the host scroll view. When `nil`, frames use the global coordinate space.
-  public init(coordinateSpace: NamedCoordinateSpace? = nil) {
+  public init(coordinateSpace: TextCoordinateSpace? = nil) {
     self.coordinateSpace = coordinateSpace
   }
 
