@@ -7,13 +7,52 @@ import UIKit
 @Suite(.closesRenderedWindows, .serialized)
 @MainActor
 struct TableLineBreakLayoutTests {
+  @Test(arguments: [CGFloat.infinity, .greatestFiniteMagnitude, .nan])
+  func unboundedGridMeasurementsRetryAtAConcreteWidth(_ reported: CGFloat) {
+    var calls = 0
+    let size = TableMeasurement.size(.init(width: nil, height: .infinity)) { proposal in
+      calls += 1
+      if calls == 1 { return CGSize(width: reported, height: 1_141) }
+      #expect(proposal.width == 100_000)
+      #expect(proposal.height == nil)
+      return CGSize(width: 245, height: 1_141)
+    }
+    #expect(calls == 2)
+    #expect(size == CGSize(width: 245, height: 1_141))
+  }
+
+  @Test func normalWidthsStayIntactAndRepeatedlyUnboundedSizesCannotReachPlacement() {
+    let expected = CGSize(width: 412.5, height: 187)
+    var calls = 0
+    let ordinary = TableMeasurement.size(.unspecified) { _ in
+      calls += 1
+      return expected
+    }
+    #expect(ordinary == expected)
+    #expect(calls == 1)
+    let invalid = TableMeasurement.size(.unspecified) { _ in
+      CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.nan)
+    }
+    #expect(invalid == .zero)
+  }
+
   /// A table style with a background that reads the table geometry, as a host app can supply.
   struct MeasuredTable: StructuredText.TableStyle {
+    var usesWidthLimit = false
+
+    @ViewBuilder
+    private func table(_ configuration: Configuration, limit: CGFloat?) -> some View {
+      let label = configuration.label.fixedSize(horizontal: false, vertical: true)
+      if usesWidthLimit {
+        label.textual.tableWidth(max: limit)
+      } else {
+        label.frame(maxWidth: limit, alignment: .leading)
+      }
+    }
+
     func makeBody(configuration: Configuration) -> some View {
       Overflow { state in
-        configuration.label
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: state.containerWidth.map { $0 * 1.5 }, alignment: .leading)
+        table(configuration, limit: state.containerWidth.map { $0 * 1.5 })
           .textual.tableBackground { layout in
             Canvas { context, _ in
               for divider in layout.horizontalDividers() { context.fill(Path(divider), with: .color(.gray)) }
@@ -42,14 +81,16 @@ struct TableLineBreakLayoutTests {
   func cellsWithForcedLineBreaksHaveFiniteLayout(alignment: String, threshold: Int) async throws {
     let document = try Self.document(alignment: alignment)
     #expect(String(document.characters).contains("\n"))
-    let host = try await RenderedLayouts.host(StructuredText(parsed: document)
-      .textual.largeTableRowThreshold(threshold).textual.physicalTableColumnAlignment()
-      .textual.textSelection(.enabled).textual.tableStyle(MeasuredTable())
-      .frame(width: 350))
-    defer { _ = host }
-    let size = host.view.systemLayoutSizeFitting(CGSize(width: 350, height: UIView.layoutFittingCompressedSize.height))
-    #expect(size.width.isFinite && size.height.isFinite)
-    #expect(size.height > 40)
+    for usesWidthLimit in [false, true] {
+      let host = try await RenderedLayouts.host(StructuredText(parsed: document)
+        .textual.largeTableRowThreshold(threshold).textual.physicalTableColumnAlignment()
+        .textual.textSelection(.enabled).textual.tableStyle(MeasuredTable(usesWidthLimit: usesWidthLimit))
+        .frame(width: 350))
+      defer { _ = host }
+      let size = host.view.systemLayoutSizeFitting(CGSize(width: 350, height: UIView.layoutFittingCompressedSize.height))
+      #expect(size.width.isFinite && size.height.isFinite)
+      #expect(size.height > 40)
+    }
   }
 }
 #endif
