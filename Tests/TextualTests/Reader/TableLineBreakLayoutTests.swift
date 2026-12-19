@@ -7,6 +7,15 @@ import UIKit
 @Suite(.closesRenderedWindows, .serialized)
 @MainActor
 struct TableLineBreakLayoutTests {
+  @Test func rejectsUnresolvedGridPlacement() {
+    let huge = CGFloat.greatestFiniteMagnitude
+    #expect(!TableMeasurement.canPlace(in: CGRect(x: CGFloat.nan, y: 1, width: huge, height: 1_141)))
+    #expect(!TableMeasurement.canPlace(in: CGRect(x: CGFloat.nan, y: 1, width: 350, height: 1_141)))
+    #expect(!TableMeasurement.canPlace(in: CGRect(x: 0, y: 1, width: huge, height: 1_141)))
+    #expect(!TableMeasurement.canPlace(in: CGRect(x: 0, y: CGFloat.infinity, width: 350, height: 1_141)))
+    #expect(TableMeasurement.canPlace(in: CGRect(x: -13, y: 1, width: 350, height: 1_141)))
+  }
+
   @Test(arguments: [CGFloat.infinity, .greatestFiniteMagnitude, .nan])
   func unboundedGridMeasurementsRetryAtAConcreteWidth(_ reported: CGFloat) {
     var calls = 0

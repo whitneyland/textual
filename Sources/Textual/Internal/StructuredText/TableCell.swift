@@ -96,7 +96,7 @@ struct TableWidthLimit: Layout {
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    TableMeasurement.place(subviews.first, in: bounds)
   }
 
   private func resolved(_ proposal: ProposedViewSize, table: LayoutSubview) -> ProposedViewSize {
@@ -178,6 +178,18 @@ enum TableMeasurement {
     return CGSize(width: isBounded(retry.width) ? retry.width : 0,
                   height: isBounded(retry.height) ? retry.height : 0)
   }
+
+  static func canPlace(in bounds: CGRect) -> Bool {
+    bounds.origin.x.isFinite && bounds.origin.y.isFinite
+      && isBounded(bounds.size.width) && isBounded(bounds.size.height)
+  }
+
+  static func place(_ child: LayoutSubview?, in bounds: CGRect) {
+    // A parent can supply bounds independently of our size proposal. SwiftUI traps if
+    // an unresolved grid passes its invalid origin through to the child.
+    guard canPlace(in: bounds) else { return }
+    child?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+  }
 }
 
 private struct FiniteCellSize: Layout {
@@ -187,7 +199,7 @@ private struct FiniteCellSize: Layout {
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    TableMeasurement.place(subviews.first, in: bounds)
   }
 }
 
