@@ -92,17 +92,17 @@ struct TableWidthLimit: Layout {
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     guard let table = subviews.first else { return .zero }
-    return table.sizeThatFits(resolved(proposal, table: table))
+    return TableMeasurement.size(resolved(proposal, table: table)) { table.sizeThatFits($0) }
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    TableMeasurement.place(subviews.first, in: bounds)
   }
 
   private func resolved(_ proposal: ProposedViewSize, table: LayoutSubview) -> ProposedViewSize {
     guard let maxWidth else { return proposal }
     let minimum = table.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
-    let limit = max(maxWidth, minimum.isFinite ? minimum : maxWidth)
+    let limit = max(maxWidth, TableMeasurement.isBounded(minimum) ? minimum : maxWidth)
     let width: CGFloat
     if let proposed = proposal.width, proposed.isFinite {
       width = min(proposed, limit)
@@ -162,24 +162,44 @@ extension AttributedString {
   }
 }
 
-/// Keeps the size of a table cell finite.
-///
-/// A grid proposes an unbounded width to measure a column. Text that is not leading-aligned and
-/// has a forced line break then reports an infinite width, which is not a valid layout size.
-/// The same text reports its natural width for a finite proposal.
-private struct FiniteCellSize: Layout {
-  private static let widthLimit: CGFloat = 100_000
+/// A grid can propose unbounded width to aligned text containing forced line breaks.
+/// SwiftUI can return either infinity or greatestFiniteMagnitude. The latter overflows
+/// when computing the column origin. Remeasure with a real width before placing it.
+enum TableMeasurement {
+  static func isBounded(_ length: CGFloat) -> Bool {
+    length >= 0 && length < .greatestFiniteMagnitude
+  }
 
+  static func size(_ proposal: ProposedViewSize, measure: (ProposedViewSize) -> CGSize) -> CGSize {
+    let size = measure(proposal)
+    if isBounded(size.width), isBounded(size.height) { return size }
+    let height = proposal.height.flatMap { isBounded($0) ? $0 : nil }
+    let retry = measure(ProposedViewSize(width: 100_000, height: height))
+    return CGSize(width: isBounded(retry.width) ? retry.width : 0,
+                  height: isBounded(retry.height) ? retry.height : 0)
+  }
+
+  static func canPlace(in bounds: CGRect) -> Bool {
+    bounds.origin.x.isFinite && bounds.origin.y.isFinite
+      && isBounded(bounds.size.width) && isBounded(bounds.size.height)
+  }
+
+  static func place(_ child: LayoutSubview?, in bounds: CGRect) {
+    // A parent can supply bounds independently of our size proposal. SwiftUI traps if
+    // an unresolved grid passes its invalid origin through to the child.
+    guard canPlace(in: bounds) else { return }
+    child?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
+private struct FiniteCellSize: Layout {
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     guard let cell = subviews.first else { return .zero }
-    let size = cell.sizeThatFits(proposal)
-    if size.width.isFinite, size.height.isFinite { return size }
-    let height = proposal.height.flatMap { $0.isFinite ? $0 : nil }
-    return cell.sizeThatFits(ProposedViewSize(width: Self.widthLimit, height: height))
+    return TableMeasurement.size(proposal) { cell.sizeThatFits($0) }
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    TableMeasurement.place(subviews.first, in: bounds)
   }
 }
 
